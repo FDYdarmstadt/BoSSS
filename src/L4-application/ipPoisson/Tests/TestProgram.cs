@@ -255,7 +255,7 @@ namespace BoSSS.Application.SipPoisson.Tests {
 
             }
 
-            ConditionNumberScalingTest.Perform(Controls, true, "CondnumberSlopes");
+            ConditionNumberScalingTest.Perform(Controls, new ConditionNumberScalingTest.Config() { plot = true, title = "CondnumberSlopes" });
         }
 
 #if !DEBUG
@@ -307,13 +307,13 @@ namespace BoSSS.Application.SipPoisson.Tests {
                 }
             }
 
-            ConditionNumberScalingTest.Perform(Controls);
+            ConditionNumberScalingTest.Perform(Controls, new ConditionNumberScalingTest.Config() { plot = true, title = "SIP-TestOperatorScaling3D-p" + dgDeg });
 
         }
 
 #if !DEBUG
         /// <summary>
-        /// operator condition number scaling
+        /// Convergence against exact solution in 3D
         /// </summary>
         [Test()]
         public static void TestOperatorConvergence3D([Values(1,2,3)] int dgDeg) {
@@ -347,7 +347,7 @@ namespace BoSSS.Application.SipPoisson.Tests {
 
 
         /// <summary>
-        /// operator condition number scaling
+        /// Convergence against exact solution on a 2D square.
         /// </summary>
         [Test()]
         public static void TestOperatorConvergence2D([Values(2,3)] int dgDeg) {
