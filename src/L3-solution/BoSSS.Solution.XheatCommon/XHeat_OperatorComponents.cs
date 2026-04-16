@@ -92,7 +92,7 @@ namespace BoSSS.Solution.XheatCommon {
                 var Visc = new ConductivityInSpeciesBulk(
                     penalty, // ntParams.UseGhostPenalties ? 0.0 : penalty, 
                     1.0,
-                    BcMap, D, spcName, thermParams.k_A, thermParams.k_B);
+                    BcMap, D, spcName, thermParams.k_A, thermParams.k_B, thermParams.k_C);
 
                 comps.Add(Visc);
 
@@ -224,6 +224,11 @@ namespace BoSSS.Solution.XheatCommon {
         /// include volumetric heat source
         /// </summary>
         bool isHeatSource { get; }
+
+        /// <summary>
+        /// include interface heat source
+        /// </summary>
+        bool isHeatSourceIBM { get; }
 
         /// <summary>
         /// include transport operator

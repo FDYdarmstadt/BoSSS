@@ -71,7 +71,7 @@ namespace ApplicationWithIDT.OptiLevelSets {
         string GetParamName(int index);
 
         /// <summary>
-        /// removes oscillations in the iso-contour
+        /// removes oscillations in the zero iso-contour (unused so far)
         /// </summary>
         void Reinitialize(double L, double kappa_S);
 
@@ -87,6 +87,7 @@ namespace ApplicationWithIDT.OptiLevelSets {
         /// </summary>
         /// <param name="targetLS"></param>
         void AssembleTransMat(LevelSet targetLS);
+
         /// <summary>
         /// Method used to project this object onto the DG-LevelSet which is used in the rest of the code
         /// </summary>
@@ -109,6 +110,8 @@ namespace ApplicationWithIDT.OptiLevelSets {
         /// <exception cref="ArgumentException"> TransMat was not assembled or assembled with a different LevelSet</exception>
         /// <exception cref="NotImplementedException">only works if optiLevelSet has an orthonormal Basis</exception>
         void ProjectFromLevelSet(ConventionalDGField sourceLS);
+
+
         /// <summary>
         /// helper Function to obtain the value of a Function described by the polynomial object 
         /// </summary>
@@ -197,13 +200,35 @@ namespace ApplicationWithIDT.OptiLevelSets {
         /// </summary>
         /// <param name="initialShockPostion"></param>
         void ProjectFromFunction(Func<double[], double> initialShockPostion);
+        /// <summary>
+        /// Get the polynomial degree of the level set
+        /// </summary>
+        /// <returns></returns>
         int GetDegree();
+        /// <summary>
+        /// get the mean value in a cell
+        /// </summary>
+        /// <param name="i"></param>
+        /// <returns></returns>
         double GetMeanValue(int i);
+        /// <summary>
+        /// Transform to LevelSet object
+        /// </summary>
+        /// <param name="v"></param>
+        /// <returns></returns>
         LevelSet ToLevelSet(int v);
+        /// <summary>
+        /// Assemble a level set Tracker
+        /// </summary>
         void AssembleTracker();
+        /// <summary>
+        /// Calc level-set specific norm
+        /// </summary>
+        /// <param name="levelSetStepCoordinates"></param>
+        /// <returns></returns>
         double Norm(double[] levelSetStepCoordinates);
         /// <summary>
-        /// a method that returns the regularization Matrix
+        /// a method that returns the level-set specific regularization Matrix
         /// </summary>
         /// <returns></returns>
         MsrMatrix GetRegMatrix();

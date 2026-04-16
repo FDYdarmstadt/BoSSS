@@ -246,14 +246,13 @@ namespace BoSSS.Application.BoSSSpad {
         [DataMember]
         public int NumOfAdditionalServiceCoresMPISerial = 0;
 
-
+/*
         /// <summary>
         /// Additional number of cores which are allocated for 'service';
-        /// <see cref="NumOfAdditionalServiceCores"/>.
         /// </summary>
         [DataMember]
         public int NumOfServiceCoresPerMPIprocess = 0;
-
+*/
        
         /// <summary>
         /// Active directory computer name of head node
@@ -823,6 +822,16 @@ namespace BoSSS.Application.BoSSSpad {
 
 
         /// <summary>
+        /// publicly available wrapper, used for extension methods to <see cref="MsHPC2012Client"/>
+        /// </summary>
+        /// <param name="xmlFilePath"></param>
+        /// <returns></returns>
+        public (int exitcode, string stdOut, string stdErr) SubmitProcess(string xmlFilePath) {
+            return this.ExecuteProcess("job.exe", $"submit /jobfile:\"{xmlFilePath}\" {this.GetLoginArg()}", 60000);
+        }
+
+
+        /// <summary>
         /// Synchronous wrapper around process execution, 
         /// see https://stackoverflow.com/questions/139593/processstartinfo-hanging-on-waitforexit-why
         /// </summary>
@@ -892,6 +901,47 @@ namespace BoSSS.Application.BoSSSpad {
                 }
             }
 
+        }
+
+        /// <summary>
+        /// Cancels the job with the given id
+        /// </summary>
+        /// <param name="Id">The identifier for the job</param>
+        /// <param name="message">The reason the job was cancelled</param>
+        public override void Cancel(string Id, string message) {
+            using (var tr = new FuncTrace()) {
+                int id = int.Parse(Id);
+                tr.Info($"Trying to cancel job {id} on scheduler {this.ServerName}");
+
+                // Build cancel command
+                string args = $"cancel {id} /force  /scheduler:{this.ServerName} ";
+                if (!message.IsEmptyOrWhite()) {
+                    args += $" /message:\"{message}\"";
+                }
+
+                var result = ExecuteProcess("job.exe", args, 60000);
+
+                tr.Info($"Job {id} cancelled successfully");
+            }
+        }
+
+        /// <summary>
+        /// <see cref="BatchProcessorClient.IsSameSystem"/>
+        /// </summary>
+        public override bool IsSameSystem(BatchProcessorClient other) {
+            if ( !base.IsSameSystem(other) )
+                return false;
+            var _other = other as MsHPC2012Client;
+            if(_other == null) 
+                return false;
+
+            if ( this.ServerName != _other.ServerName )
+                return false;
+            if ( this.Username != _other.Username )
+                return false;
+
+
+            return true;
         }
     }
 }

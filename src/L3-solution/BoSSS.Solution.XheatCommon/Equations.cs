@@ -8,6 +8,9 @@ using BoSSS.Foundation.XDG;
 using BoSSS.Foundation.XDG.OperatorFactory;
 using BoSSS.Solution.NSECommon;
 using BoSSS.Solution.XNSECommon;
+using ilPSP;
+using BoSSS.Solution.Control;
+
 
 namespace BoSSS.Solution.XheatCommon {
     public class Heat : BulkEquation {
@@ -40,6 +43,7 @@ namespace BoSSS.Solution.XheatCommon {
             switch (spcName) {
                 case "A": { capSpc = thermParams.rho_A * thermParams.c_A; LFFSpc = dntParams.LFFA; break; }
                 case "B": { capSpc = thermParams.rho_B * thermParams.c_B; LFFSpc = dntParams.LFFB; break; }
+                case "C": { capSpc = thermParams.rho_C * thermParams.c_C; LFFSpc = dntParams.LFFC; break; }
                 default: throw new ArgumentException("Unknown species.");
             }
 
@@ -68,7 +72,7 @@ namespace BoSSS.Solution.XheatCommon {
                 var Visc = new ConductivityInSpeciesBulk(
                     penalty, //dntParams.UseGhostPenalties ? 0.0 : penalty, 
                     1.0,
-                    boundaryMap, D, spcName, thermParams.k_A, thermParams.k_B);
+                    boundaryMap, D, spcName, thermParams.k_A, thermParams.k_B, thermParams.k_C);
 
                 AddComponent(Visc);
 
@@ -407,7 +411,8 @@ namespace BoSSS.Solution.XheatCommon {
             string phaseB,
             int iLevSet,
             int dimension,            
-            IXHeat_Configuration config) : base() {
+            IXHeat_Configuration config,
+            Dictionary<string, string> HeatSourceIBM) : base() {
 
             
 
@@ -415,7 +420,7 @@ namespace BoSSS.Solution.XheatCommon {
             this.solidPhase = phaseB;
 
             codomainName = EquationNames.HeatEquation;
-            AddInterfaceHeatEq(iLevSet, dimension, config);
+            AddInterfaceHeatEq(iLevSet, dimension, config, HeatSourceIBM);
             AddVariableNames(BoSSS.Solution.NSECommon.VariableNames.Temperature);
             if (config.getConductMode != ConductivityInSpeciesBulk.ConductivityMode.SIP) AddVariableNames(BoSSS.Solution.NSECommon.VariableNames.HeatFluxVector(dimension));
             AddCoefficient("EvapMicroRegion");
@@ -432,7 +437,8 @@ namespace BoSSS.Solution.XheatCommon {
         void AddInterfaceHeatEq(
             int iLevSet,
             int dimension,
-            IXHeat_Configuration config) {
+            IXHeat_Configuration config,
+            Dictionary<string, string> HeatSourceIBM) {
 
             ThermalParameters thermParams = config.getThermParams;
             DoNotTouchParameters dntParams = config.getDntParams;
@@ -456,9 +462,17 @@ namespace BoSSS.Solution.XheatCommon {
 
                 //var Visc = new ConductivityAtLevelSet(LsTrk, kA, kB, penalty * 1.0, Tsat);
                 var Visc = new ConductivityAtLevelSet_material(dimension, kF, kS, penalty * 1.0, Tsat, FirstSpeciesName, SecondSpeciesName, iLevSet: iLevSet, bndTyp: dntParams.IBM_ThermalBoundaryType);
-                AddComponent(Visc);                
+                AddComponent(Visc);               
             } else {
                 throw new NotImplementedException();
+            }
+
+            if (config.isHeatSourceIBM) {
+                HeatSourceIBM.TryGetValue(FirstSpeciesName + SecondSpeciesName, out string source);
+                if (source.IsNonEmpty()) {
+                    var heatsourceComponent = new HeatSourceAtLevelSet(dimension, new Formula(source, true), FirstSpeciesName, SecondSpeciesName, iLevSet: iLevSet);
+                    AddComponent(heatsourceComponent);
+                }
             }
 
         }

@@ -36,7 +36,7 @@ namespace BoSSS.Solution.Utils {
     public delegate double _2D(double x0, double x1);
 
     /// <summary>
-    /// 2D function f(x,y,z) or (1+2)D function f(t,x,y), non-vectorized
+    /// 3D function f(x,y,z) or (1+2)D function f(t,x,y), non-vectorized
     /// </summary>
     public delegate double _3D(double x0, double x1, double x3);
 
@@ -313,6 +313,24 @@ namespace BoSSS.Solution.Utils {
             });
         }
 
+        ///// <summary>
+        ///// Vectorized function (<see cref="ScalarFunction"/>) from a scalar implementation
+        ///// </summary>
+        ///// <param name="f">calling sequence: f(x)</param>
+        ///// <returns></returns>
+        //public static ScalarFunction Vectorize(this Func<Vector, double> f) {
+        //    return (delegate (MultidimensionalArray inp, MultidimensionalArray res) {
+        //        int D = inp.GetLength(1);
+        //        for (int i = 0; i < inp.GetLength(0); i++) {
+        //            Vector X = new Vector(D);
+        //            for(int j = 0; j < D; ++j) {
+        //                X[j] = inp[i, j];
+        //            }
+        //            res[i] = f(X);
+        //        }
+        //    });
+        //}
+
         /// <summary>
         /// Vectorized 2D function (<see cref="ScalarFunction"/>) from a scalar implementation, with fixed time
         /// </summary>
@@ -388,28 +406,28 @@ namespace BoSSS.Solution.Utils {
             });
         }
 
-//        /// <summary>
-//        /// Vectorized function (<see cref="ScalarFunction"/>) from a scalar implementation
-//        /// </summary>
-//        /// <param name="f">calling sequence: f(x,y,z)</param>
-//        /// <returns></returns>
-//        public static ScalarFunction Vectorize(this Func<Vector, double> f) {
-//            return (delegate(MultidimensionalArray inp, MultidimensionalArray res) {
-//                int D = inp.GetLength(1);
-//                double[] X = new double[D];
+        /// <summary>
+        /// Vectorized function (<see cref="ScalarFunction"/>) from a scalar implementation
+        /// </summary>
+        /// <param name="f">calling sequence: f(x,y,z)</param>
+        /// <returns></returns>
+        public static ScalarFunction Vectorize2(this Func<Vector, double> f) {
+            return (delegate (MultidimensionalArray inp, MultidimensionalArray res) {
+                int D = inp.GetLength(1);
+                double[] X = new double[D];
 
-//                for (int i = 0; i < inp.GetLength(0); i++) {
-//                    for (int d = 0; d < D; d++)
-//                        X[d] = inp[i, d];
+                for (int i = 0; i < inp.GetLength(0); i++) {
+                    for (int d = 0; d < D; d++)
+                        X[d] = inp[i, d];
 
-//                    res[i] = f(X);
-//#if DEBUG
-//                    if (res[i].IsNaN())
-//                        throw new ArithmeticException("Vectorizing returns invalid values");
-//#endif
-//                }
-//            });
-//        }
+                    res[i] = f(X);
+#if DEBUG
+                    if (res[i].IsNaN())
+                        throw new ArithmeticException("Vectorizing returns invalid values");
+#endif
+                }
+            });
+        }
 
         /// <summary>
         /// Vectorized function (<see cref="ScalarFunction"/>) from a scalar
