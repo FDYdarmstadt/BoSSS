@@ -1000,7 +1000,7 @@ namespace ZwoLevelSetSolver.ControlFiles {
             double dt = 1e-1;
             C.dtMax = dt;
             C.dtMin = dt;
-            C.Endtime = 100;
+            C.Endtime = 1;
             C.saveperiod = 1;
 
             #endregion

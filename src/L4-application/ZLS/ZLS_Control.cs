@@ -19,6 +19,27 @@ namespace ZwoLevelSetSolver {
         [DataMember]
         public int Degree { get; private set; }
 
+        /// <summary>
+        /// If true, the static contact angle for the GNBC on the immersed boundary is computed from
+        /// <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.Sigma"/> (A-B), <see cref="SurfaceTension_AC"/> and <see cref="SurfaceTension_BC"/>
+        /// (see <see cref="ContactLine.ContactAngleFromSurfaceTensions"/>) instead of taken from <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.theta_e"/>;
+        /// default false.
+        /// </summary>
+        [DataMember]
+        public bool UseSurfaceTensionsForContactAngle = false;
+
+        /// <summary>
+        /// Surface tension between fluid A and the solid, only used if <see cref="UseSurfaceTensionsForContactAngle"/> is set.
+        /// </summary>
+        [DataMember]
+        public double SurfaceTension_AC = 0.0;
+
+        /// <summary>
+        /// Surface tension between fluid B and the solid, only used if <see cref="UseSurfaceTensionsForContactAngle"/> is set.
+        /// </summary>
+        [DataMember]
+        public double SurfaceTension_BC = 0.0;
+
 
         public ZLS_Control() : base() {
             NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;

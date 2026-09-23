@@ -130,8 +130,15 @@ namespace ZwoLevelSetSolver {
             opFactory.AddEquation(new ContinuityBoundary("B", "C", D));
 
 
+            if(Control.UseSurfaceTensionsForContactAngle && PrintContactAngleOnlyOnce) {
+                PrintContactAngleOnlyOnce = false;
+                PrintContactAngleFromSurfaceTensions(config.dntParams);
+            }
+
             //*
             if(config.dntParams.SST_isotropicMode == SurfaceStressTensor_IsotropicMode.LaplaceBeltrami_ContactLine) {
+
+                PhysicalParameters physParamsGNBC = GetContactLinePhysParams(this.Control);
 
                 for(int d = 0; d < D; ++d) {
                     opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e));
@@ -142,9 +149,9 @@ namespace ZwoLevelSetSolver {
                     //}
 
                     //GNBC
-                    //if(config.dntParams.IBM_BoundaryType != IBM_BoundaryType.NoSlip) {
-                    //opFactory.AddEquation(new NSEimmersedBoundary_GNBC("A", "B", d, D, config.getPhysParams, 1));
-                    //}
+                    if(config.dntParams.IBM_BoundaryType != IBM_BoundaryType.NoSlip) {
+                        opFactory.AddEquation(new NSEimmersedBoundary_GNBC("A", "B", d, D, physParamsGNBC, 1));
+                    }
                 }
             }
 
@@ -154,6 +161,39 @@ namespace ZwoLevelSetSolver {
 
             opFactory.AddParameter(normalsParameter);
             lsUpdater.AddLevelSetParameter(VariableNames.SolidLevelSetCG, normalsParameter);
+        }
+
+        /// <summary>
+        /// Physical parameters for the GNBC at the contact line on the immersed boundary:
+        /// if <see cref="ZLS_Control.UseSurfaceTensionsForContactAngle"/> is set, a copy of the control's parameters where
+        /// <see cref="PhysicalParameters.theta_e"/> is replaced by the angle from <see cref="ContactAngleFromSurfaceTensions"/>;
+        /// otherwise, the control's parameters themselves.
+        /// </summary>
+        internal static PhysicalParameters GetContactLinePhysParams(ZLS_Control C) {
+            if(!C.UseSurfaceTensionsForContactAngle)
+                return C.PhysicalParameters;
+
+            var physParamsGNBC = (PhysicalParameters)C.PhysicalParameters.Clone();
+            physParamsGNBC.theta_e = ContactAngleFromSurfaceTensions.Compute(C.PhysicalParameters.Sigma, C.SurfaceTension_AC, C.SurfaceTension_BC).ThetaS;
+            return physParamsGNBC;
+        }
+
+        bool PrintContactAngleOnlyOnce = true;
+
+        /// <summary>
+        /// console output for <see cref="ZLS_Control.UseSurfaceTensionsForContactAngle"/>
+        /// </summary>
+        void PrintContactAngleFromSurfaceTensions(DoNotTouchParameters dntParams) {
+            var physParams = Control.PhysicalParameters;
+            var R = ContactAngleFromSurfaceTensions.Compute(physParams.Sigma, Control.SurfaceTension_AC, Control.SurfaceTension_BC);
+
+            double toDeg = 180.0 / Math.PI;
+            Console.WriteLine($"Contact angle from surface tensions (sigma_AB = {physParams.Sigma}, sigma_AC = {Control.SurfaceTension_AC}, sigma_BC = {Control.SurfaceTension_BC}): "
+                + $"beta = {R.Beta * toDeg:F4} deg, theta_s = {R.ThetaS * toDeg:F4} deg (through fluid A), normal components n_AC = {R.n_AC:G6}, n_BC = {R.n_BC:G6}, n_AB = {R.n_AB:G6}");
+            if(physParams.theta_e != R.ThetaS)
+                Console.WriteLine($"WARNING: manual static contact angle theta_e = {physParams.theta_e * toDeg:F4} deg is ignored for the GNBC.");
+            if(dntParams.SST_isotropicMode != SurfaceStressTensor_IsotropicMode.LaplaceBeltrami_ContactLine || dntParams.IBM_BoundaryType == IBM_BoundaryType.NoSlip)
+                Console.WriteLine($"WARNING: GNBC is inactive (SST_isotropicMode = {dntParams.SST_isotropicMode}, IBM_BoundaryType = {dntParams.IBM_BoundaryType}): the computed contact angle has no effect.");
         }
 
         internal bool LastSolverSuccess;
