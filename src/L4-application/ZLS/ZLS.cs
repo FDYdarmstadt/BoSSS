@@ -173,8 +173,9 @@ namespace ZwoLevelSetSolver {
             if(!C.UseSurfaceTensionsForContactAngle)
                 return C.PhysicalParameters;
 
-            var physParamsGNBC = (PhysicalParameters)C.PhysicalParameters.Clone();
-            physParamsGNBC.theta_e = ContactAngleFromSurfaceTensions.Compute(C.PhysicalParameters.Sigma, C.SurfaceTension_AC, C.SurfaceTension_BC).ThetaS;
+            var physParams = C.PhysicalParameters;
+            var physParamsGNBC = (PhysicalParameters)physParams.Clone();
+            physParamsGNBC.theta_e = ContactAngleFromSurfaceTensions.Compute(physParams.Sigma, physParams.Sigma_AC, physParams.Sigma_BC).ThetaS;
             return physParamsGNBC;
         }
 
@@ -185,10 +186,10 @@ namespace ZwoLevelSetSolver {
         /// </summary>
         void PrintContactAngleFromSurfaceTensions(DoNotTouchParameters dntParams) {
             var physParams = Control.PhysicalParameters;
-            var R = ContactAngleFromSurfaceTensions.Compute(physParams.Sigma, Control.SurfaceTension_AC, Control.SurfaceTension_BC);
+            var R = ContactAngleFromSurfaceTensions.Compute(physParams.Sigma, physParams.Sigma_AC, physParams.Sigma_BC);
 
             double toDeg = 180.0 / Math.PI;
-            Console.WriteLine($"Contact angle from surface tensions (sigma_AB = {physParams.Sigma}, sigma_AC = {Control.SurfaceTension_AC}, sigma_BC = {Control.SurfaceTension_BC}): "
+            Console.WriteLine($"Contact angle from surface tensions (sigma_AB = {physParams.Sigma}, sigma_AC = {physParams.Sigma_AC}, sigma_BC = {physParams.Sigma_BC}): "
                 + $"beta = {R.Beta * toDeg:F4} deg, theta_s = {R.ThetaS * toDeg:F4} deg (through fluid A), normal components n_AC = {R.n_AC:G6}, n_BC = {R.n_BC:G6}, n_AB = {R.n_AB:G6}");
             if(physParams.theta_e != R.ThetaS)
                 Console.WriteLine($"WARNING: manual static contact angle theta_e = {physParams.theta_e * toDeg:F4} deg is ignored for the GNBC.");

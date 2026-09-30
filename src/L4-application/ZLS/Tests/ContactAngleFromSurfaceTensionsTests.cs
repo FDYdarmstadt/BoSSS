@@ -74,8 +74,8 @@ namespace ZwoLevelSetSolver.Tests {
             var C = new ZLS_Control();
             C.PhysicalParameters.Sigma = 46;
             C.PhysicalParameters.theta_e = theta_manual;
-            C.SurfaceTension_AC = 36;
-            C.SurfaceTension_BC = 31;
+            C.PhysicalParameters.Sigma_AC = 36;
+            C.PhysicalParameters.Sigma_BC = 31;
 
             // switch off (default): unchanged
             Assert.IsFalse(C.UseSurfaceTensionsForContactAngle);
@@ -90,9 +90,14 @@ namespace ZwoLevelSetSolver.Tests {
 
             // switch on, equal tensions: identical to the default angle
             C.PhysicalParameters.theta_e = Math.PI / 2;
-            C.SurfaceTension_AC = 46;
-            C.SurfaceTension_BC = 46;
+            C.PhysicalParameters.Sigma_AC = 46;
+            C.PhysicalParameters.Sigma_BC = 46;
             Assert.IsTrue(C.PhysicalParameters.Equals(ZLS.GetContactLinePhysParams(C)));
+
+            // the tensions are part of the equality of the physical parameters (e.g. for the job manager)
+            var p2 = (PhysicalParameters)C.PhysicalParameters.Clone();
+            p2.Sigma_AC += 1.0;
+            Assert.IsFalse(C.PhysicalParameters.Equals(p2));
 
             // switch on, tensions not set
             var C2 = new ZLS_Control();
