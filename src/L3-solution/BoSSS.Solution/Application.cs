@@ -393,8 +393,7 @@ namespace BoSSS.Solution {
         /// Output, list where all dependent assemblies are collected.
         /// </param>
         static void GetAllAssembliesRecursive(Assembly a, List<Assembly> assiList) {
-            if (a.GlobalAssemblyCache)
-                return;
+            // (formerly: return for assemblies from the Global Assembly Cache; there is no GAC on .NET)
 
 
             if (assiList.Contains(a))
@@ -412,8 +411,6 @@ namespace BoSSS.Solution {
                     continue;
                 }
 
-                if (b.GlobalAssemblyCache)
-                    continue;
                 GetAllAssembliesRecursive(b, assiList);
             }
         }
@@ -757,6 +754,13 @@ namespace BoSSS.Solution {
                     ctrlV2.ProjectName = opt.ProjectName;
                 if (opt.SessionName != null && ctrlV2.SessionName.IsEmptyOrWhite())
                     ctrlV2.SessionName = opt.SessionName;
+                if (!opt.DatabaseGuid.IsEmptyOrWhite()) {
+                    if (!Guid.TryParse(opt.DatabaseGuid, out Guid dbGuid))
+                        throw new ArgumentException($"Unable to parse command line argument '--dbguid {opt.DatabaseGuid}' as a GUID.");
+                    ctrlV2.DbID = dbGuid;
+                }
+                if (opt.SaveToDb != null)
+                    ctrlV2.savetodb = opt.SaveToDb.Value;
 
                 if (opt.ImmediatePlotPeriod != null) {
                     ctrlV2.ImmediatePlotPeriod = opt.ImmediatePlotPeriod.Value;
@@ -1452,7 +1456,8 @@ namespace BoSSS.Solution {
         /// </summary>
         /// <returns></returns>
         protected virtual IDatabaseInfo GetDatabase() {
-            if (this.Control == null || (this.Control.DbPath.IsNullOrEmpty() && (this.Control.AlternateDbPaths == null || this.Control.AlternateDbPaths.Length <= 0 || this.Control.AlternateDbPaths.All(tt => tt.DbPath.IsEmptyOrWhite())))) {
+            bool noPath = this.Control == null || (this.Control.DbPath.IsNullOrEmpty() && (this.Control.AlternateDbPaths == null || this.Control.AlternateDbPaths.Length <= 0 || this.Control.AlternateDbPaths.All(tt => tt.DbPath.IsEmptyOrWhite())));
+            if (this.Control == null || (noPath && this.Control.DbID == Guid.Empty)) {
                 return NullDatabaseInfo.Instance;
             } else {
 
@@ -1463,6 +1468,12 @@ namespace BoSSS.Solution {
                     if(this.Control.DbID == Guid.Empty || this.Control.DbID == kv.Key) {
                         altPaths.AddRange(kv.Value);
                     }
+                }
+
+                if (noPath && altPaths.Count <= 0) {
+                    // the database is identified by its ID only (e.g., `--dbguid`), but the file `DatabasePaths.json` does not contain this ID.
+                    throw new IOException($"Unable to find a path for the database with ID {this.Control.DbID}: no entry for this ID in the file '{DatabasePaths.filename}' " 
+                        + $"(searched in the working directory '{Directory.GetCurrentDirectory()}' and in the user settings directory); the file contains {allPaths.Count} database(s): {allPaths.Keys.ToConcatString("[", ", ", "]")}.");
                 }
 
                 return DatabaseInfo.Open(this.Control.DbPath, altPaths);
@@ -1503,11 +1514,6 @@ namespace BoSSS.Solution {
             get;
             private set;
         }
-
-        ///// <summary>
-        ///// Provisional alternative grid;
-        ///// </summary>
-        //protected AggregationGrid AggGrid;
 
 
         /// <summary>
@@ -1575,7 +1581,7 @@ namespace BoSSS.Solution {
                             }
                         }
 
-                        if (this.Control.GridGuid != null && this.Control.GridGuid != default(Guid) && this.Control.GridGuid != Guid.Empty) {
+                        if (this.Control.GridGuid != default(Guid) && this.Control.GridGuid != Guid.Empty) {
                             if (this.Control.GridGuid != tsi_toLoad.GridID)
                                 throw new ArgumentException($"Grid Guid mismatch for restart: 'Control.GridGuid' is set to {this.Control.GridGuid}, but grid for restart-timestep has id {tsi_toLoad.GridID}.");
                         }
@@ -1597,7 +1603,7 @@ namespace BoSSS.Solution {
 
                         ht.LogMemoryStat();
                         return _Grid;
-                    } else if (this.Control.GridGuid != null && this.Control.GridGuid != default(Guid)) {
+                    } else if (this.Control.GridGuid != default(Guid)) {
                         // ++++++++++++++++++++
                         // load grid by GridID
                         // ++++++++++++++++++++
@@ -2925,7 +2931,7 @@ namespace BoSSS.Solution {
 
                     if (!passiveIo) {
 
-                        if (newGrid.ID == null || newGrid.ID.Equals(Guid.Empty))
+                        if (newGrid.ID.Equals(Guid.Empty))
                             throw new ApplicationException();
                         if (newGrid.ID.Equals(oldGridId))
                             throw new ApplicationException();
@@ -2981,26 +2987,7 @@ namespace BoSSS.Solution {
 
                     // re-set Level-Set tracker
                     this.CreateTracker();
-
-                    //void FuckYouLog() {
-                    //    Console.WriteLine(" ------ tracker version: " + this.LsTrk?.VersionCnt);
-                    //    foreach(var f in m_RegisteredFields) {
-                    //        string white = " ";
-                    //        for(int i = f?.Identification?.Length ?? 0; i < 25; i++)
-                    //            white += " ";
-
-                    //        if(f is XDGField xf) {
-                    //            Console.WriteLine("         " + f.Identification + ":" + white + xf.m_TrackerVersion + "\t" + xf.UpdateBehaviour);
-                    //        }
-                    //        if(f is TraceDGField tf) {
-                    //            Console.WriteLine("         " + f.Identification + ":" + white + tf.m_TrackerVersion + "\t" + tf.UpdateBehaviour);
-                    //        }
-                    //    }
-                    //    Console.WriteLine(" ~~~~~~~ ");
-                    //    Console.WriteLine();
-                    //}
-
-                    
+                                        
                     // re-create fields
                     if (this.Control != null) {
                         InitFromAttributes.CreateFieldsAuto(
