@@ -698,10 +698,10 @@ namespace ZwoLevelSetSolver.Tests {
             C.NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;
 
             C.TimesteppingMode = AppControl._TimesteppingMode.Transient;
-            double dt = 1e-2;
+            double dt = 1;
             C.dtMax = dt;
             C.dtMin = dt;
-            C.NoOfTimesteps = 500;
+            C.NoOfTimesteps = 20;
             C.saveperiod = 1;
 
             #endregion
