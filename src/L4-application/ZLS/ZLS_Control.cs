@@ -28,6 +28,15 @@ namespace ZwoLevelSetSolver {
         [DataMember]
         public bool UseSurfaceTensionsForContactAngle = false;
 
+        /// <summary>
+        /// If true, the fluid-solid surface tensions <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.Sigma_AC"/> (A-C)
+        /// and <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.Sigma_BC"/> (B-C) act on the solid surface (level set 1)
+        /// as a jump sigma * curvature * n of the traction; default false, i.e. they only enter the contact angle
+        /// (see <see cref="UseSurfaceTensionsForContactAngle"/>).
+        /// </summary>
+        [DataMember]
+        public bool UseSolidSurfaceTension = false;
+
 
         public ZLS_Control() : base() {
             NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;

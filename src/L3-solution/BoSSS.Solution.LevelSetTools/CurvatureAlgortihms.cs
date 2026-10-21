@@ -235,14 +235,15 @@ namespace BoSSS.Solution.LevelSetTools {
             SinglePhaseField Curvature, out VectorField<SinglePhaseField> LevelSetGradient,
             LevelSetTracker LsTrk,
             int HMForder,
-            SinglePhaseField DG_LevSet) //
+            SinglePhaseField DG_LevSet,
+            int lsIndex = 0) //
        {
 
             CellMask CC;
             if(config.UseWholeField) {
                 CC = LsTrk.Regions.GetSpeciesMask("A").Union(LsTrk.Regions.GetSpeciesMask("B"));
             } else {
-                CC = LsTrk.Regions.GetNearMask4LevSet(0, config.PatchRecoveryDomWidth); // we assume the fluid interface is level-set 0
+                CC = LsTrk.Regions.GetNearMask4LevSet(lsIndex, config.PatchRecoveryDomWidth); // we assume the fluid interface is level-set 0
             }
 
 
@@ -254,7 +255,7 @@ namespace BoSSS.Solution.LevelSetTools {
             // select which level-set will be used for curvature computation
             // =============================================================
 
-            var levSet = SourceLevelSet(config, LsTrk, DG_LevSet);
+            var levSet = SourceLevelSet(config, LsTrk, DG_LevSet, lsIndex);
 
             // compute gradients, Hessian and apply Filters
             // =============================================
@@ -334,10 +335,11 @@ namespace BoSSS.Solution.LevelSetTools {
         }
 
         private static SinglePhaseField SourceLevelSet(FilterConfiguration config, LevelSetTracker LsTrk,
-            SinglePhaseField DG_LevSet)
+            SinglePhaseField DG_LevSet, int lsIndex = 0)
         {
             SinglePhaseField levSet;
-            SinglePhaseField C0_LevSet = (SinglePhaseField) LsTrk.LevelSets[0];
+            //SinglePhaseField C0_LevSet = (SinglePhaseField) LsTrk.LevelSets[0];
+            SinglePhaseField C0_LevSet = (SinglePhaseField) LsTrk.LevelSets[lsIndex];
             switch (config.LevelSetSource)
             {
                 case LevelSetSource.fromDG:
@@ -353,7 +355,7 @@ namespace BoSSS.Solution.LevelSetTools {
                     QuadRule[] rulez = LsTrk.GridDat.Grid.RefElements.Select(
                         Kref => Kref.GetQuadratureRule(levSet.Basis.Degree*2)).ToArray();
 
-                    var cpf = new ClosestPointFinder(LsTrk, 0, LsTrk.Regions.GetCutCellSubGrid(), rulez.Select(R => R.Nodes));
+                    var cpf = new ClosestPointFinder(LsTrk, lsIndex, LsTrk.Regions.GetCutCellSubGrid(), rulez.Select(R => R.Nodes));
 
                     var jCell_2_jsub = cpf.sgrd.LocalCellIndex2SubgridIndex;
                     var Dist = cpf.Distance;

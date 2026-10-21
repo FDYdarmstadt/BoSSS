@@ -20,20 +20,28 @@ namespace ZwoLevelSetSolver.Boundary {
         double fluidViscosity;
         double solidViscosity;
         double lame2;
+        double sigma;
+        string curvatureParamName;
 
-        public NeoHookeanBoundaryForm(string fluidSpecies, string solidSpecies, int d, int D, int levelSetIndex, 
-            double fluidViscosity, double solidViscosity, double lame2) {
+        /// <param name="sigma">
+        /// surface tension of the fluid-solid interface (level set <paramref name="levelSetIndex"/>);
+        /// if non-zero, the jump sigma * curvature * n of the traction is added, using the curvature of <see cref="VariableNames.SolidLevelSetCG"/>
+        /// </param>
+        public NeoHookeanBoundaryForm(string fluidSpecies, string solidSpecies, int d, int D, int levelSetIndex,
+            double fluidViscosity, double solidViscosity, double lame2, double sigma = 0.0) {
             this.levelSetIndex = levelSetIndex;
             this.fluidSpecies = fluidSpecies;
             this.solidSpecies = solidSpecies;
             this.solidViscosity = solidViscosity;
             this.lame2 = lame2;
             this.fluidViscosity = fluidViscosity;
+            this.sigma = sigma;
             this.d = d;
             this.D = D;
             variableNames = BoSSS.Solution.NSECommon.VariableNames.VelocityVector(D);
             variableNames = variableNames.Cat(ZwoLevelSetSolver.VariableNames.DisplacementVector(D));
             variableNames = variableNames.Cat(BoSSS.Solution.NSECommon.VariableNames.Pressure);
+            curvatureParamName = BoSSS.Solution.NSECommon.VariableNames.AsLevelSetVariable(ZwoLevelSetSolver.VariableNames.SolidLevelSetCG, BoSSS.Solution.NSECommon.VariableNames.Curvature);
         }
 
         public int LevelSetIndex => levelSetIndex;
@@ -48,7 +56,7 @@ namespace ZwoLevelSetSolver.Boundary {
 
         public IList<string> ArgumentOrdering => variableNames;
 
-        public IList<string> ParameterOrdering => new string[0];
+        public IList<string> ParameterOrdering => sigma != 0.0 ? new string[] { curvatureParamName } : new string[0];
 
         public double InnerEdgeForm(ref CommonParams inp, double[] _uIN, double[] _uOUT, double[,] _Grad_uIN, double[,] _Grad_uOUT, double _vIN, double _vOUT, double[] _Grad_vIN, double[] _Grad_vOUT) {
 
@@ -77,9 +85,18 @@ namespace ZwoLevelSetSolver.Boundary {
                 viscousStressT -= 1 * solidViscosity * (_Grad_uOUT[i, d]) * inp.Normal[i];
             }
 
-            double stress = (fluidStress + fluidStressT + pIn + solidStress + solidStressT + viscousStress + viscousStressT + pOut) * 0.5;//Lacking surface tension and curvature here? Should be SIP form? 
+            double stress = (fluidStress + fluidStressT + pIn + solidStress + solidStressT + viscousStress + viscousStressT + pOut) * 0.5;//Lacking surface tension and curvature here? Should be SIP form?
 
-            return  (stress ) * _vIN -  (stress) * _vOUT;
+            if(sigma == 0.0)
+                return  (stress ) * _vIN -  (stress) * _vOUT;
+
+            // surface tension of the solid surface: jump of the traction, distributed equally to both sides
+            double curvature = inp.Parameters_IN[0];
+            double jump = sigma * curvature * inp.Normal[d];
+            double fluxIn = stress + 0.5 * jump;
+            double fluxOut = stress - 0.5 * jump;
+
+            return fluxIn * _vIN - fluxOut * _vOUT;
         }
 
         public IEquationComponent[] GetJacobianComponents(int SpatialDimension)

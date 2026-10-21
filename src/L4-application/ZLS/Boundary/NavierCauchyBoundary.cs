@@ -15,8 +15,12 @@ namespace ZwoLevelSetSolver.Boundary {
         string solidSpecies;
         string codomainName;
 
-        public NavierCauchyBoundary(string fluidSpecies, string solidSpecies, int d, int D, 
-            Solid material, double rho_fluid, double viscosity, double sliplength) {
+        /// <param name="sigmaSolid">
+        /// surface tension of the interface between <paramref name="fluidSpecies"/> and <paramref name="solidSpecies"/>;
+        /// if non-zero, the traction jump sigma * curvature * n is added (requires the curvature parameter of <see cref="VariableNames.SolidLevelSetCG"/>)
+        /// </param>
+        public NavierCauchyBoundary(string fluidSpecies, string solidSpecies, int d, int D,
+            Solid material, double rho_fluid, double viscosity, double sliplength, double sigmaSolid = 0.0) {
 
             codomainName = BoSSS.Solution.NSECommon.EquationNames.MomentumEquationComponent(d);
             this.fluidSpecies = fluidSpecies;
@@ -25,11 +29,13 @@ namespace ZwoLevelSetSolver.Boundary {
             AddVariableNames(BoSSS.Solution.NSECommon.VariableNames.Pressure);
             AddVariableNames(BoSSS.Solution.NSECommon.VariableNames.VelocityVector(D));
             AddVariableNames(ZwoLevelSetSolver.VariableNames.DisplacementVector(D));
+            if(sigmaSolid != 0.0)
+                AddParameter(BoSSS.Solution.NSECommon.VariableNames.AsLevelSetVariable(ZwoLevelSetSolver.VariableNames.SolidLevelSetCG, BoSSS.Solution.NSECommon.VariableNames.Curvature));
 
             //Stress equality
             //AddComponent(new NeoHookeanNeumannForm(fluidSpecies, solidSpecies, d, 1, viscosity, material.Viscosity, material.Lame2));
             //AddComponent(new NonLinearNeoHookeanNeumannForm(fluidSpecies, solidSpecies, d, 1, viscosity, material.Viscosity, material.Lame2));
-            AddComponent(new NeoHookeanBoundaryForm(fluidSpecies, solidSpecies, d, D, 1, viscosity, material.Viscosity, material.Lame2));
+            AddComponent(new NeoHookeanBoundaryForm(fluidSpecies, solidSpecies, d, D, 1, viscosity, material.Viscosity, material.Lame2, sigmaSolid));
 
             //Transport therms 
             AddComponent(new NonLinearSolidConvectionForm(

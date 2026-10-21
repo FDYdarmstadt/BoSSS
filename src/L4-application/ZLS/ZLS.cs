@@ -118,9 +118,17 @@ namespace ZwoLevelSetSolver {
         protected override void DefineSystemImmersedBoundary(int D, OperatorFactory opFactory, LevelSetUpdater lsUpdater) {
             XNSE_OperatorConfiguration config = new XNSE_OperatorConfiguration(this.Control);
 
+            // surface tension of the solid surface (optional)
+            double sigma_AC = Control.UseSolidSurfaceTension ? config.physParams.Sigma_AC : 0.0;
+            double sigma_BC = Control.UseSolidSurfaceTension ? config.physParams.Sigma_BC : 0.0;
+            if(Control.UseSolidSurfaceTension && PrintSolidSurfaceTensionOnlyOnce) {
+                PrintSolidSurfaceTensionOnlyOnce = false;
+                Console.WriteLine($"Solid surface tension on level set 1: sigma_AC = {sigma_AC}, sigma_BC = {sigma_BC}");
+            }
+
             for(int d = 0; d < D; ++d) {
-                opFactory.AddEquation(new Boundary.NavierCauchyBoundary("A", "C", d, D, Control.Material, config.physParams.rho_A, config.physParams.mu_A, config.physParams.mu_A / config.physParams.betaS_A));
-                opFactory.AddEquation(new Boundary.NavierCauchyBoundary("B", "C", d, D, Control.Material, config.physParams.rho_B, config.physParams.mu_B, config.physParams.mu_B / config.physParams.betaS_B));
+                opFactory.AddEquation(new Boundary.NavierCauchyBoundary("A", "C", d, D, Control.Material, config.physParams.rho_A, config.physParams.mu_A, config.physParams.mu_A / config.physParams.betaS_A, sigma_AC));
+                opFactory.AddEquation(new Boundary.NavierCauchyBoundary("B", "C", d, D, Control.Material, config.physParams.rho_B, config.physParams.mu_B, config.physParams.mu_B / config.physParams.betaS_B, sigma_BC));
                 //opFactory.AddEquation(new DisplacementBoundary(LsTrk, "A", "C", d, D, Control.ArtificialViscosity, config.physParams.mu_A, Control.Material));
                 //opFactory.AddEquation(new DisplacementBoundary(LsTrk, "B", "C", d, D, Control.ArtificialViscosity, config.physParams.mu_B, Control.Material));
             }
@@ -156,6 +164,14 @@ namespace ZwoLevelSetSolver {
             }
 
             //*/
+            // curvature of the solid surface, for the solid surface tension
+            if(sigma_AC != 0.0 || sigma_BC != 0.0) {
+                int solidLsDegree = ((LevelSet)lsUpdater.Tracker.LevelSets[1]).Basis.Degree;
+                var solidCurvature = new GradientAndCurvature(VariableNames.SolidLevelSetCG, solidLsDegree, solidLsDegree, QuadOrder(), D);
+                opFactory.AddParameter(solidCurvature);
+                lsUpdater.AddLevelSetParameter(VariableNames.SolidLevelSetCG, solidCurvature);
+            }
+
             //var normalsParameter = new BoSSS.Solution.XNSECommon.Normals(D, ((LevelSet)lsUpdater.Tracker.LevelSets[1]).Basis.Degree, VariableNames.SolidLevelSetCG);
             var normalsParameter = new Normals(VariableNames.SolidLevelSetCG, D, ((LevelSet)lsUpdater.Tracker.LevelSets[1]).Basis.Degree);
 
@@ -180,6 +196,8 @@ namespace ZwoLevelSetSolver {
         }
 
         bool PrintContactAngleOnlyOnce = true;
+
+        bool PrintSolidSurfaceTensionOnlyOnce = true;
 
         /// <summary>
         /// console output for <see cref="ZLS_Control.UseSurfaceTensionsForContactAngle"/>
