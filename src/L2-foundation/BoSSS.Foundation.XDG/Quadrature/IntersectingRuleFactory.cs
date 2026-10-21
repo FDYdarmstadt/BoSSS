@@ -118,7 +118,7 @@ namespace BoSSS.Foundation.XDG.Quadrature.Intersecting {
         }
 
         static (int nodeCount, int subdivisions) Convert(int order) {
-            return (Math.Min(32, Math.Max(1, order)), order / 32);
+            return (Math.Min(32, Math.Max(1, (order + 2) / 2)), order / 32);
         }
 
 
