@@ -90,8 +90,10 @@ namespace ZwoLevelSetSolver.Boundary {
             if(sigma == 0.0)
                 return  (stress ) * _vIN -  (stress) * _vOUT;
 
-            // surface tension of the solid surface: jump of the traction, distributed equally to both sides
-            double curvature = inp.Parameters_IN[0];
+            // surface tension of the solid surface: jump of the traction, distributed equally to both sides;
+            // in 3D the curvature parameter is the mean curvature (kappa1 + kappa2)/2 (see CurvatureAlgorithms.ProjectTotalCurvature),
+            // the jump needs the total curvature kappa1 + kappa2
+            double curvature = (D == 3 ? 2.0 : 1.0) * inp.Parameters_IN[0];
             double jump = sigma * curvature * inp.Normal[d];
             double fluxIn = stress + 0.5 * jump;
             double fluxOut = stress - 0.5 * jump;

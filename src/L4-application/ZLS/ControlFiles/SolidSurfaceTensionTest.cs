@@ -16,9 +16,9 @@ namespace ZwoLevelSetSolver.ControlFiles {
 
     /// <summary>
     /// Verification of the surface tension of the solid surface (<see cref="ZLS_Control.UseSolidSurfaceTension"/>):
-    /// a solid disk (2D) of radius R at rest in a single fluid (species A everywhere, no A-B interface).
+    /// a solid disk (2D) or sphere (3D) of radius R at rest in a single fluid (species A everywhere, no A-B interface).
     /// The solid is incompressible, so the exact solution is u = 0, no deformation and a constant pressure jump
-    /// p_C - p_A = sigma_AC / R across the solid surface.
+    /// p_C - p_A = sigma_AC / R (2D) resp. 2 * sigma_AC / R (3D) across the solid surface.
     /// </summary>
     public static class SolidSurfaceTensionTest {
 
@@ -58,6 +58,113 @@ namespace ZwoLevelSetSolver.ControlFiles {
         /// if null, the grid is created via <see cref="AppControl.GridFunc"/>, which only works for direct runs
         /// </param>
         public static ZLS_Control StaticDisk(int p = 2, int kelem = 16, double R = 0.5, double sigmaSolid = 0.1, IGridInfo grid = null) {
+            ZLS_Control C = StaticSolid(p, sigmaSolid);
+            C.SessionName = $"StaticDisk-p{p}-k{kelem}-R{R}-sigma{sigmaSolid}";
+
+            #region grid
+            if(grid != null) {
+                C.SetGrid(grid);
+            } else {
+                C.GridFunc = () => CreateGrid(kelem);
+            }
+            #endregion
+
+            #region init
+            // species A everywhere (Phi < 0); solid disk C where Phi2 > 0 (signed distance)
+            string Rs = R.ToString("R", CultureInfo.InvariantCulture);
+            C.AddInitialValue("Phi", new Formula("X => -1.0"));
+            C.AddInitialValue("Phi2", new Formula($"X => {Rs} - Math.Sqrt(X[0]*X[0] + X[1]*X[1])"));
+            #endregion
+
+            #region BC
+            C.AddBoundaryValue("wall_lower");
+            C.AddBoundaryValue("pressure_outlet_upper");
+            C.AddBoundaryValue("wall_left");
+            C.AddBoundaryValue("wall_right");
+            #endregion
+
+            C.NoOfTimesteps = 20;
+            return C;
+        }
+
+        /// <summary>
+        /// grid on the octant [0,1]^3: symmetry planes (free slip) x = 0, y = 0 and z = 0 (as the quarter domain of the 3D droplet),
+        /// no-slip walls x = 1 and z = 1, pressure outlet (reference pressure 0) y = 1
+        /// </summary>
+        public static GridCommons CreateOctantGrid(int kelem = 10) {
+            double[] nodes = GenericBlas.Linspace(0, 1, kelem + 1);
+            var grd = Grid3D.Cartesian3DGrid(nodes, nodes, nodes);
+
+            grd.EdgeTagNames.Add(1, "freeslip_lower");
+            grd.EdgeTagNames.Add(2, "pressure_outlet_upper");
+            grd.EdgeTagNames.Add(3, "freeslip_left");
+            grd.EdgeTagNames.Add(4, "wall_right");
+            grd.EdgeTagNames.Add(5, "freeslip_front");
+            grd.EdgeTagNames.Add(6, "wall_back");
+
+            grd.DefineEdgeTags(delegate (double[] X) {
+                byte et = 0;
+                if(Math.Abs(X[1]) <= 1.0e-8)
+                    et = 1;
+                if(Math.Abs(X[1] - 1) <= 1.0e-8)
+                    et = 2;
+                if(Math.Abs(X[0]) <= 1.0e-8)
+                    et = 3;
+                if(Math.Abs(X[0] - 1) <= 1.0e-8)
+                    et = 4;
+                if(Math.Abs(X[2]) <= 1.0e-8)
+                    et = 5;
+                if(Math.Abs(X[2] - 1) <= 1.0e-8)
+                    et = 6;
+                return et;
+            });
+
+            return grd;
+        }
+
+        /// <summary>
+        /// 3D version of <see cref="StaticDisk"/>: solid sphere of radius R around the origin, computed on the octant <see cref="CreateOctantGrid"/>;
+        /// expected pressure jump p_C - p_A = 2 * <paramref name="sigmaSolid"/> / <paramref name="R"/> (total curvature 2/R);
+        /// sigmaSolid / R would mean that the mean curvature (kappa1 + kappa2)/2 is used instead of the total curvature.
+        /// </summary>
+        /// <param name="grid">grid from <see cref="CreateOctantGrid"/>, see <see cref="StaticDisk"/></param>
+        public static ZLS_Control StaticSphere(int p = 2, int kelem = 10, double R = 0.5, double sigmaSolid = 0.1, IGridInfo grid = null) {
+            ZLS_Control C = StaticSolid(p, sigmaSolid);
+            C.SessionName = $"StaticSphere-p{p}-k{kelem}-R{R}-sigma{sigmaSolid}";
+
+            #region grid
+            if(grid != null) {
+                C.SetGrid(grid);
+            } else {
+                C.GridFunc = () => CreateOctantGrid(kelem);
+            }
+            #endregion
+
+            #region init
+            // species A everywhere (Phi < 0); solid sphere C where Phi2 > 0 (signed distance)
+            string Rs = R.ToString("R", CultureInfo.InvariantCulture);
+            C.AddInitialValue("Phi", new Formula("X => -1.0"));
+            C.AddInitialValue("Phi2", new Formula($"X => {Rs} - Math.Sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2])"));
+            #endregion
+
+            #region BC
+            C.AddBoundaryValue("freeslip_lower");
+            C.AddBoundaryValue("pressure_outlet_upper");
+            C.AddBoundaryValue("freeslip_left");
+            C.AddBoundaryValue("wall_right");
+            C.AddBoundaryValue("freeslip_front");
+            C.AddBoundaryValue("wall_back");
+            #endregion
+
+            C.NoOfTimesteps = 5;
+            return C;
+        }
+
+        /// <summary>
+        /// common settings of <see cref="StaticDisk"/> and <see cref="StaticSphere"/>: solid at rest in a single fluid A (no A-B interface),
+        /// surface tension sigmaSolid on the solid surface
+        /// </summary>
+        static ZLS_Control StaticSolid(int p, double sigmaSolid) {
             ZLS_Control C = new ZLS_Control(p);
             C.AgglomerationThreshold = 0.3;
             C.NoOfMultigridLevels = 1;
@@ -65,7 +172,6 @@ namespace ZwoLevelSetSolver.ControlFiles {
             #region db
             C.savetodb = true;
             C.ProjectName = "SolidSurfaceTension";
-            C.SessionName = $"StaticDisk-p{p}-k{kelem}-R{R}-sigma{sigmaSolid}";
             C.ContinueOnIoError = false;
             #endregion
 
@@ -96,28 +202,7 @@ namespace ZwoLevelSetSolver.ControlFiles {
             };
             #endregion
 
-            #region grid
-            if(grid != null) {
-                C.SetGrid(grid);
-            } else {
-                C.GridFunc = () => CreateGrid(kelem);
-            }
-            #endregion
-
-            #region init
-            // species A everywhere (Phi < 0); solid disk C where Phi2 > 0 (signed distance)
-            string Rs = R.ToString("R", CultureInfo.InvariantCulture);
-            C.AddInitialValue("Phi", new Formula("X => -1.0"));
-            C.AddInitialValue("Phi2", new Formula($"X => {Rs} - Math.Sqrt(X[0]*X[0] + X[1]*X[1])"));
             C.Option_LevelSetEvolution = LevelSetEvolution.None; // there is no A-B interface
-            #endregion
-
-            #region BC
-            C.AddBoundaryValue("wall_lower");
-            C.AddBoundaryValue("pressure_outlet_upper");
-            C.AddBoundaryValue("wall_left");
-            C.AddBoundaryValue("wall_right");
-            #endregion
 
             #region solver
             C.NonLinearSolver.MaxSolverIterations = 20;
@@ -143,7 +228,6 @@ namespace ZwoLevelSetSolver.ControlFiles {
             double dt = 1e-2;
             C.dtMax = dt;
             C.dtMin = dt;
-            C.NoOfTimesteps = 20;
             C.saveperiod = 1;
             #endregion
 
