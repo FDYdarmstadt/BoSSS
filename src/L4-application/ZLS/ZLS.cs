@@ -121,9 +121,11 @@ namespace ZwoLevelSetSolver {
             // surface tension of the solid surface (optional)
             double sigma_AC = Control.UseSolidSurfaceTension ? config.physParams.Sigma_AC : 0.0;
             double sigma_BC = Control.UseSolidSurfaceTension ? config.physParams.Sigma_BC : 0.0;
+            bool solidLineForce = Control.UseSolidSurfaceTension && Control.UseSolidSurfaceTensionLineForce;
             if(Control.UseSolidSurfaceTension && PrintSolidSurfaceTensionOnlyOnce) {
                 PrintSolidSurfaceTensionOnlyOnce = false;
-                Console.WriteLine($"Solid surface tension on level set 1: sigma_AC = {sigma_AC}, sigma_BC = {sigma_BC}");
+                Console.WriteLine($"Solid surface tension on level set 1: sigma_AC = {sigma_AC}, sigma_BC = {sigma_BC}, "
+                    + (solidLineForce ? $"tangential line force (sigma_BC - sigma_AC) = {sigma_BC - sigma_AC} at the contact line" : "without tangential line force at the contact line"));
             }
 
             for(int d = 0; d < D; ++d) {
@@ -149,7 +151,10 @@ namespace ZwoLevelSetSolver {
                 PhysicalParameters physParamsGNBC = GetContactLinePhysParams(this.Control);
 
                 for(int d = 0; d < D; ++d) {
-                    opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e));
+                    if(solidLineForce)
+                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, sigma_AC, sigma_BC));
+                    else
+                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e));
                     //opFactory.AddEquation(new EquilibriumContactLine1(d, D, config.physParams.betaL, config.physParams.theta_e));
                     // surface tension on IBM
                     //if(config.dntParams.SST_isotropicMode == SurfaceStressTensor_IsotropicMode.LaplaceBeltrami_ContactLine && config.physParams.Sigma != 0.0) {

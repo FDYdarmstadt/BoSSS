@@ -37,6 +37,14 @@ namespace ZwoLevelSetSolver {
         [DataMember]
         public bool UseSolidSurfaceTension = false;
 
+        /// <summary>
+        /// Only with <see cref="UseSolidSurfaceTension"/>: if true (default), the tangential line force
+        /// (Sigma_BC - Sigma_AC) * t_s of the solid surface tensions acts on the solid at the contact line
+        /// (see <see cref="ContactLine.SolidSurfaceTensionContactLineForm"/>); false only for comparison.
+        /// </summary>
+        [DataMember]
+        public bool UseSolidSurfaceTensionLineForce = true;
+
 
         public ZLS_Control() : base() {
             NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;
