@@ -149,5 +149,154 @@ namespace ZwoLevelSetSolver.ControlFiles {
 
             return C;
         }
+
+        /// <summary>
+        /// position of the vertical liquid-gas interface in <see cref="FlatContactLine"/> (off the grid lines)
+        /// </summary>
+        public const double FlatCL_x0 = 0.017;
+
+        /// <summary>
+        /// position of the flat solid surface in <see cref="FlatContactLine"/> (off the grid lines)
+        /// </summary>
+        public const double FlatCL_y0 = 0.011;
+
+        /// <summary>
+        /// grid for <see cref="FlatContactLine"/> on [-1,1] x [-0.5,1]: the solid layer at the bottom is fixed (wall_lower),
+        /// free slip left and right, pressure outlet on top
+        /// </summary>
+        public static GridCommons CreateFlatGrid(int kelem = 32) {
+            double[] xNodes = GenericBlas.Linspace(-1, 1, kelem + 1);
+            double[] yNodes = GenericBlas.Linspace(-0.5, 1.0, (kelem * 3) / 4 + 1);
+            var grd = Grid2D.Cartesian2DGrid(xNodes, yNodes);
+
+            grd.EdgeTagNames.Add(1, "wall_lower");
+            grd.EdgeTagNames.Add(2, "pressure_outlet_upper");
+            grd.EdgeTagNames.Add(3, "freeslip_left");
+            grd.EdgeTagNames.Add(4, "freeslip_right");
+
+            grd.DefineEdgeTags(delegate (double[] X) {
+                byte et = 0;
+                if(Math.Abs(X[1] + 0.5) <= 1.0e-8)
+                    et = 1;
+                if(Math.Abs(X[1] - 1.0) <= 1.0e-8)
+                    et = 2;
+                if(Math.Abs(X[0] + 1) <= 1.0e-8)
+                    et = 3;
+                if(Math.Abs(X[0] - 1) <= 1.0e-8)
+                    et = 4;
+                return et;
+            });
+
+            return grd;
+        }
+
+        /// <summary>
+        /// Test of the tangential line force (sigma_BC - sigma_AC) * t_s of the solid surface tensions
+        /// (<see cref="ZLS_Control.UseSolidSurfaceTensionLineForce"/>): a flat soft solid layer (y &lt; <see cref="FlatCL_y0"/>, fixed at the bottom),
+        /// liquid A left and gas B right of a vertical interface (x = <see cref="FlatCL_x0"/>), static contact angle 90 degrees,
+        /// so the liquid-gas pull on the solid is purely normal. A and B have the same density and viscosity.
+        /// Expected: the solid surface at the contact line is displaced horizontally towards the side with the larger solid surface tension,
+        /// i.e. DisplacementX has the sign of (sigma_BC - sigma_AC), changes sign if sigma_AC and sigma_BC are swapped,
+        /// is (about) proportional to (sigma_BC - sigma_AC), and vanishes for sigma_AC = sigma_BC (symmetry).
+        /// Without the line force (<paramref name="lineForce"/> = false), the horizontal displacement at the contact line should not show this behavior.
+        /// </summary>
+        public static ZLS_Control FlatContactLine(double sigma_AC = 0.9, double sigma_BC = 0.7, bool lineForce = true, int p = 2, int kelem = 32, IGridInfo grid = null) {
+            ZLS_Control C = new ZLS_Control(p);
+            C.AgglomerationThreshold = 0.3;
+            C.NoOfMultigridLevels = 1;
+
+            #region db
+            C.savetodb = true;
+            C.ProjectName = "SolidSurfaceTension";
+            C.SessionName = $"FlatCL-sAC{sigma_AC}-sBC{sigma_BC}-{(lineForce ? "lineForce" : "noLineForce")}-p{p}-k{kelem}";
+            C.ContinueOnIoError = false;
+            #endregion
+
+            #region physics
+            C.PhysicalParameters.rho_A = 1;
+            C.PhysicalParameters.rho_B = 1;
+            C.PhysicalParameters.mu_A = 1;
+            C.PhysicalParameters.mu_B = 1;
+            C.PhysicalParameters.Sigma = 1.0; // liquid-gas
+            C.PhysicalParameters.IncludeConvection = false;
+            C.PhysicalParameters.Material = false;
+
+            // Navier slip at the solid, GNBC with a static contact angle of 90 degrees
+            double SL = 0.05;
+            C.PhysicalParameters.betaS_A = C.PhysicalParameters.mu_A / SL;
+            C.PhysicalParameters.betaS_B = C.PhysicalParameters.mu_B / SL;
+            C.PhysicalParameters.betaL = 0;
+            C.PhysicalParameters.theta_e = Math.PI / 2;
+            C.UseSurfaceTensionsForContactAngle = false;
+            C.AdvancedDiscretizationOptions.GNBC_Localization = NavierSlip_Localization.Bulk;
+            C.AdvancedDiscretizationOptions.GNBC_SlipLength = NavierSlip_SlipLength.Prescribed_Beta;
+            C.AdvancedDiscretizationOptions.IBM_BoundaryType = IBM_BoundaryType.NavierSlip;
+
+            // the quantity under test
+            C.UseSolidSurfaceTension = true;
+            C.UseSolidSurfaceTensionLineForce = lineForce;
+            C.PhysicalParameters.Sigma_AC = sigma_AC;
+            C.PhysicalParameters.Sigma_BC = sigma_BC;
+
+            C.Material = new Solid() {
+                Density = 1,
+                Lame2 = 20,
+                Viscosity = 1
+            };
+            #endregion
+
+            #region grid
+            if(grid != null) {
+                C.SetGrid(grid);
+            } else {
+                C.GridFunc = () => CreateFlatGrid(kelem);
+            }
+            #endregion
+
+            #region init
+            // liquid A for x < x0, gas B for x > x0; solid C for y < y0
+            string x0 = FlatCL_x0.ToString("R", CultureInfo.InvariantCulture);
+            string y0 = FlatCL_y0.ToString("R", CultureInfo.InvariantCulture);
+            C.AddInitialValue("Phi", new Formula($"X => X[0] - {x0}"));
+            C.AddInitialValue("Phi2", new Formula($"X => {y0} - X[1]"));
+            #endregion
+
+            #region BC
+            C.AddBoundaryValue("wall_lower");
+            C.AddBoundaryValue("pressure_outlet_upper");
+            C.AddBoundaryValue("freeslip_left");
+            C.AddBoundaryValue("freeslip_right");
+            #endregion
+
+            #region solver
+            C.NonLinearSolver.MaxSolverIterations = 20;
+            C.NonLinearSolver.MinSolverIterations = 2;
+            C.NonLinearSolver.ConvergenceCriterion = 1e-8;
+            C.LevelSet_ConvergenceCriterion = 1e-12;
+            C.NonLinearSolver.Globalization = BoSSS.Solution.AdvancedSolvers.Newton.GlobalizationOption.Dogleg;
+            C.LinearSolver = LinearSolverCode.direct_mumps.GetConfig();
+
+            C.AdvancedDiscretizationOptions.FilterConfiguration = CurvatureAlgorithms.FilterConfiguration.NoFilter;
+            C.AdvancedDiscretizationOptions.ViscosityMode = ViscosityMode.FullySymmetric;
+            C.AdvancedDiscretizationOptions.SST_isotropicMode = SurfaceStressTensor_IsotropicMode.LaplaceBeltrami_ContactLine;
+
+            C.AdaptiveMeshRefinement = false;
+            C.DynamicLoadBalancing_On = false;
+            #endregion
+
+            #region time
+            C.TimeSteppingScheme = TimeSteppingScheme.BDF2;
+            C.Timestepper_BDFinit = TimeStepperInit.SingleInit;
+            C.Timestepper_LevelSetHandling = LevelSetHandling.LieSplitting;
+            C.TimesteppingMode = AppControl._TimesteppingMode.Transient;
+            double dt = 1e-2;
+            C.dtMax = dt;
+            C.dtMin = dt;
+            C.NoOfTimesteps = 50; // solid relaxation time Viscosity / Lame2 = 0.05
+            C.saveperiod = 5;
+            #endregion
+
+            return C;
+        }
     }
 }
