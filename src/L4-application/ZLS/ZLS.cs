@@ -122,10 +122,14 @@ namespace ZwoLevelSetSolver {
             double sigma_AC = Control.UseSolidSurfaceTension ? config.physParams.Sigma_AC : 0.0;
             double sigma_BC = Control.UseSolidSurfaceTension ? config.physParams.Sigma_BC : 0.0;
             bool solidLineForce = Control.UseSolidSurfaceTension && Control.UseSolidSurfaceTensionLineForce;
+            var solidCurvatureFilter = Control.SolidCurvatureFilter ?? CurvatureAlgorithms.FilterConfiguration.NoFilter;
             if(Control.UseSolidSurfaceTension && PrintSolidSurfaceTensionOnlyOnce) {
                 PrintSolidSurfaceTensionOnlyOnce = false;
                 Console.WriteLine($"Solid surface tension on level set 1: sigma_AC = {sigma_AC}, sigma_BC = {sigma_BC}, "
                     + (solidLineForce ? $"tangential line force (sigma_BC - sigma_AC) = {sigma_BC - sigma_AC} at the contact line" : "without tangential line force at the contact line"));
+                Console.WriteLine($"Curvature of the solid surface: gradient {solidCurvatureFilter.gradOpt}, Hessian {solidCurvatureFilter.hessOpt}, "
+                    + $"filtered gradient {solidCurvatureFilter.useFiltLevSetGrad}, filtered Hessian {solidCurvatureFilter.useFiltLevSetHess}, "
+                    + $"patch-recovery sweeps {solidCurvatureFilter.NoOfPatchRecoverySweeps}, source {solidCurvatureFilter.LevelSetSource}");
             }
 
             for(int d = 0; d < D; ++d) {
@@ -172,7 +176,8 @@ namespace ZwoLevelSetSolver {
             // curvature of the solid surface, for the solid surface tension
             if(sigma_AC != 0.0 || sigma_BC != 0.0) {
                 int solidLsDegree = ((LevelSet)lsUpdater.Tracker.LevelSets[1]).Basis.Degree;
-                var solidCurvature = new GradientAndCurvature(VariableNames.SolidLevelSetCG, solidLsDegree, solidLsDegree, QuadOrder(), D);
+                var solidCurvature = new GradientAndCurvature(VariableNames.SolidLevelSetCG, solidLsDegree, solidLsDegree, QuadOrder(), D,
+                    SurfaceStressTensor_IsotropicMode.LaplaceBeltrami_ContactLine, solidCurvatureFilter);
                 opFactory.AddParameter(solidCurvature);
                 lsUpdater.AddLevelSetParameter(VariableNames.SolidLevelSetCG, solidCurvature);
             }

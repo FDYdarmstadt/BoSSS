@@ -45,6 +45,31 @@ namespace ZwoLevelSetSolver {
         [DataMember]
         public bool UseSolidSurfaceTensionLineForce = true;
 
+        /// <summary>
+        /// Only with <see cref="UseSolidSurfaceTension"/>: filter for the curvature of the solid surface (level set 1) in the traction jump
+        /// sigma * curvature * n. The default, <see cref="BoSSS.Solution.LevelSetTools.CurvatureAlgorithms.FilterConfiguration.NoFilter"/>,
+        /// computes the curvature cellwise from the level set, so a kink of the solid surface at a cell face does not contribute:
+        /// the restoring force of a ridge apex that sits on a cell face is lost, while the concave flanks still pull the surface up,
+        /// so the ridge grows at cell faces. <see cref="PatchRecoveredSolidCurvature"/> computes the curvature from the L2-patch-recovered,
+        /// nearly continuous gradient on the cut cells of level set 1, so that the turning at a cell face is spread over the adjacent cut cells.
+        /// </summary>
+        [DataMember]
+        public BoSSS.Solution.LevelSetTools.CurvatureAlgorithms.FilterConfiguration SolidCurvatureFilter = BoSSS.Solution.LevelSetTools.CurvatureAlgorithms.FilterConfiguration.NoFilter;
+
+        /// <summary>
+        /// Filter for <see cref="SolidCurvatureFilter"/>: curvature from the L2-patch-recovered gradient, i.e.
+        /// <see cref="BoSSS.Solution.LevelSetTools.CurvatureAlgorithms.FilterConfiguration.Default"/> without filtering the Hessian.
+        /// Do not use useFiltLevSetHess = true: CurvatureAlgorithms.CurvatureDriver calls ComputeHessian with the same variable
+        /// for both out arguments, so the filtered Hessian, and with it the curvature, is zero.
+        /// </summary>
+        public static BoSSS.Solution.LevelSetTools.CurvatureAlgorithms.FilterConfiguration PatchRecoveredSolidCurvature {
+            get {
+                var f = BoSSS.Solution.LevelSetTools.CurvatureAlgorithms.FilterConfiguration.Default;
+                f.useFiltLevSetHess = false;
+                return f;
+            }
+        }
+
 
         public ZLS_Control() : base() {
             NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;
