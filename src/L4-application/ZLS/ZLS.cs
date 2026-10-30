@@ -154,11 +154,24 @@ namespace ZwoLevelSetSolver {
 
                 PhysicalParameters physParamsGNBC = GetContactLinePhysParams(this.Control);
 
+                // contact-line forces on the solid: at the line (default) or distributed over a band of half-width ContactLineForceWidth
+                double clWidth = Control.ContactLineForceWidth;
+                bool distributed = clWidth > 0.0;
+                if(distributed && PrintContactLineForceWidthOnlyOnce) {
+                    PrintContactLineForceWidthOnlyOnce = false;
+                    Console.WriteLine($"Contact-line forces on the solid distributed over a band of half-width {clWidth} on the solid surface.");
+                }
+
                 for(int d = 0; d < D; ++d) {
                     if(solidLineForce)
-                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, sigma_AC, sigma_BC));
+                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, sigma_AC, sigma_BC, solidForcesAtLine: !distributed));
                     else
-                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e));
+                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, solidForcesAtLine: !distributed));
+                    if(distributed) {
+                        double sigmaDiff = solidLineForce ? sigma_BC - sigma_AC : 0.0;
+                        opFactory.AddEquation(new DistributedContactLineForce("A", d, D, config.physParams.Sigma, sigmaDiff, clWidth));
+                        opFactory.AddEquation(new DistributedContactLineForce("B", d, D, config.physParams.Sigma, sigmaDiff, clWidth));
+                    }
                     //opFactory.AddEquation(new EquilibriumContactLine1(d, D, config.physParams.betaL, config.physParams.theta_e));
                     // surface tension on IBM
                     //if(config.dntParams.SST_isotropicMode == SurfaceStressTensor_IsotropicMode.LaplaceBeltrami_ContactLine && config.physParams.Sigma != 0.0) {
@@ -169,6 +182,13 @@ namespace ZwoLevelSetSolver {
                     if(config.dntParams.IBM_BoundaryType != IBM_BoundaryType.NoSlip) {
                         opFactory.AddEquation(new NSEimmersedBoundary_GNBC("A", "B", d, D, physParamsGNBC, 1));
                     }
+                }
+
+                if(distributed) {
+                    int fluidLsDegree = ((LevelSet)lsUpdater.Tracker.LevelSets[0]).Basis.Degree;
+                    var clCoordinate = new ContactLineCoordinate(D, fluidLsDegree);
+                    opFactory.AddParameter(clCoordinate);
+                    lsUpdater.AddLevelSetParameter(NSEVariableNames.LevelSetCG, clCoordinate);
                 }
             }
 
@@ -208,6 +228,8 @@ namespace ZwoLevelSetSolver {
         bool PrintContactAngleOnlyOnce = true;
 
         bool PrintSolidSurfaceTensionOnlyOnce = true;
+
+        bool PrintContactLineForceWidthOnlyOnce = true;
 
         /// <summary>
         /// console output for <see cref="ZLS_Control.UseSurfaceTensionsForContactAngle"/>

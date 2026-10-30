@@ -46,6 +46,15 @@ namespace ZwoLevelSetSolver {
         public bool UseSolidSurfaceTensionLineForce = true;
 
         /// <summary>
+        /// If positive, the contact-line forces on the solid (pull of the A-B interface and, with <see cref="UseSolidSurfaceTensionLineForce"/>,
+        /// the tangential solid line force) act as a surface traction distributed over a band of this half-width around the contact line
+        /// on the solid surface (<see cref="ContactLine.DistributedContactLineForce"/>), instead of as line forces; default 0 (line forces).
+        /// The refinement at the contact line should cover the band, i.e. a width of at least 3 cells.
+        /// </summary>
+        [DataMember]
+        public double ContactLineForceWidth = 0.0;
+
+        /// <summary>
         /// Only with <see cref="UseSolidSurfaceTension"/>: filter for the curvature of the solid surface (level set 1) in the traction jump
         /// sigma * curvature * n. The default, <see cref="BoSSS.Solution.LevelSetTools.CurvatureAlgorithms.FilterConfiguration.NoFilter"/>,
         /// computes the curvature cellwise from the level set, so a kink of the solid surface at a cell face does not contribute:
@@ -69,7 +78,6 @@ namespace ZwoLevelSetSolver {
                 return f;
             }
         }
-
 
         public ZLS_Control() : base() {
             NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;
