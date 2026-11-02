@@ -259,31 +259,48 @@ namespace BoSSS.Foundation.Grid.Classic {
                             _CellCenters.SetAll(double.NaN, j, -1, -1);
 
                             m_ContainsNonlinearCells = true;
+                        }
 
-                            {
-                                // test that the Jacobian determinant is positive definite
+                    }
 
-                                int deg = Kref.GetInterpolationDegree(Cj.Type);
-                                if (deg > 1)
-                                    deg--;
-                                deg *= D;
+                    // test that the Jacobian determinant of nonlinear cells is positive definite;
+                    // the Jacobian is evaluated for blocks of cells, so that the basis derivatives are evaluated only once per block
+                    for (int j0 = 0; j0 < JE; ) {
+                        CellType ct = this.GetCell(j0).Type;
+                        if (ct.IsLinear()) {
+                            j0++;
+                            continue;
+                        }
 
-                                NodeSet TestNodes = Kref.GetQuadratureRule(2 * deg).Nodes;
-                                MultidimensionalArray tmpTrf = MultidimensionalArray.Create(1, TestNodes.NoOfNodes, D, D);
-                                m_owner.EvaluateJacobian(TestNodes, j, 1, tmpTrf);
+                        var Kref = this.GetRefElement(j0);
+                        int deg = Kref.GetInterpolationDegree(ct);
+                        if (deg > 1)
+                            deg--;
+                        deg *= D;
+                        NodeSet TestNodes = Kref.GetQuadratureRule(2 * deg).Nodes;
+                        int K = TestNodes.NoOfNodes;
 
-                                for (int n = 0; n < TestNodes.NoOfNodes; n++) {
-                                    double detJac = tmpTrf.ExtractSubArrayShallow(0, n, -1, -1).Determinant();
-                                    if (detJac <= 0) {
-                                        NegativeJacobianFlag++;
-                                        _JacobiDet[j] = detJac;
-                                        break;
-                                    }
+                        // block of consecutive cells of the same type, limited to roughly 32 MB for the Jacobian
+                        int MaxLen = Math.Max(1, (4 * 1024 * 1024) / (K * D * D));
+                        int Len = 1;
+                        while (j0 + Len < JE && Len < MaxLen && this.GetCell(j0 + Len).Type == ct)
+                            Len++;
+
+                        MultidimensionalArray tmpTrf = MultidimensionalArray.Create(Len, K, D, D);
+                        m_owner.EvaluateJacobian(TestNodes, j0, Len, tmpTrf);
+
+                        for (int i = 0; i < Len; i++) {
+                            for (int n = 0; n < K; n++) {
+                                double detJac = tmpTrf.ExtractSubArrayShallow(i, n, -1, -1).Determinant();
+                                if (detJac <= 0) {
+                                    NegativeJacobianFlag++;
+                                    _JacobiDet[j0 + i] = detJac;
+                                    break;
                                 }
-
                             }
                         }
-                        
+
+                        j0 += Len;
                     }
                     if (NegativeJacobianFlag > 0) {
                         for (int j = 0; j < JE; j++) {
