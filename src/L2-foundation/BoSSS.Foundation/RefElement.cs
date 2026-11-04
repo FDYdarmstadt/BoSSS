@@ -1977,12 +1977,45 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// </summary>
         public int GetInterpolationDegree(CellType type) {
             InitMinorType(type);
-            int maxP;
-            if (!m_InterpolationDegree.TryGetValue(type, out maxP)) {
-                var P = GetInterpolationPolynomials(type);
-                maxP = P.Max(p => p.AbsoluteDegree);
+            lock (m_InterpolationDegree) {
+                int maxP;
+                if (!m_InterpolationDegree.TryGetValue(type, out maxP)) {
+                    var P = GetInterpolationPolynomials(type);
+                    maxP = P.Max(p => p.AbsoluteDegree);
+                    m_InterpolationDegree.Add(type, maxP);
+                }
+                return maxP;
+            }
+        }
+
+        /// <summary>
+        /// returns the maximum exponent of a single variable in the local-to-global -- mapping,
+        /// e.g. 3 for <see cref="CellType.Cube_64"/> (while <see cref="GetInterpolationDegree"/> returns 9);
+        /// </summary>
+        protected int GetInterpolationDegreePerDirection(CellType type) {
+            var P = GetInterpolationPolynomials(type);
+            int maxP = 0;
+            foreach (var p in P) {
+                for (int i = 0; i < p.Exponents.GetLength(0); i++)
+                    for (int d = 0; d < p.Exponents.GetLength(1); d++)
+                        maxP = Math.Max(maxP, p.Exponents[i, d]);
             }
             return maxP;
+        }
+
+        /// <summary>
+        /// quadrature order (in the sense of <see cref="GetQuadratureRule"/>) which is required
+        /// to integrate the Jacobian determinant of the local-to-global -- mapping exactly;
+        /// </summary>
+        /// <remarks>
+        /// The default is the total degree, D*(q-1), where q is the <see cref="GetInterpolationDegree"/>.
+        /// Tensor-product elements, whose quadrature rules are exact per direction, override this.
+        /// </remarks>
+        public virtual int GetJacobianDeterminantDegree(CellType type) {
+            int deg = GetInterpolationDegree(type);
+            if (deg > 1)
+                deg -= 1;
+            return deg * this.SpatialDimension;
         }
 
         private CellType[] m_SupportedCellTypes = null;

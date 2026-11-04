@@ -362,6 +362,15 @@ namespace BoSSS.Foundation.Grid.RefElements {
         }
 
         /// <summary>
+        /// The quadrature rules of this element are tensor products of 1D rules, i.e. exact per direction;
+        /// per direction, the Jacobian determinant has degree D*q-1, where q is the maximum exponent of a single variable in the mapping.
+        /// </summary>
+        public override int GetJacobianDeterminantDegree(CellType type) {
+            int q = GetInterpolationDegreePerDirection(type);
+            return Math.Max(1, this.SpatialDimension * q - 1);
+        }
+
+        /// <summary>
         /// <see cref="RefElement.GetInterpolationNodes_NonLin"/>
         /// </summary>
         override protected void GetInterpolationNodes_NonLin(CellType Type, out NodeSet InterpolationNodes, out PolynomialList InterpolationPolynomials, out int[] NodeType, out int[] EntityIndex) {

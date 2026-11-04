@@ -273,10 +273,7 @@ namespace BoSSS.Foundation.Grid.Classic {
                         }
 
                         var Kref = this.GetRefElement(j0);
-                        int deg = Kref.GetInterpolationDegree(ct);
-                        if (deg > 1)
-                            deg--;
-                        deg *= D;
+                        int deg = Kref.GetJacobianDeterminantDegree(ct);
                         NodeSet TestNodes = Kref.GetQuadratureRule(2 * deg).Nodes;
                         int K = TestNodes.NoOfNodes;
 
@@ -483,13 +480,8 @@ namespace BoSSS.Foundation.Grid.Classic {
                     double vol = this.GetRefElement(j).Volume;
                     return vol * JacobiDet[j];
                 } else {
-                    double D = m_owner.SpatialDimension;
-                    double deg = this.GetInterpolationDegree(j);
-                    var Cj = this.GetCell(j);
-
-                    if (deg > 1)
-                        deg -= 1;
-                    var qr = m_owner.Grid.GetRefElement(this.GetRefElementIndex(j)).GetQuadratureRule((int)(deg * D));
+                    var Kref = m_owner.Grid.GetRefElement(this.GetRefElementIndex(j));
+                    var qr = Kref.GetQuadratureRule(Kref.GetJacobianDeterminantDegree(this.GetCell(j).Type));
                     double vol = 0;
                     NodeSet RefVertices = qr.Nodes;
                     MultidimensionalArray JacobianDetOut = this.m_owner.JacobianDeterminat.GetValue_Cell(RefVertices, j, 1);

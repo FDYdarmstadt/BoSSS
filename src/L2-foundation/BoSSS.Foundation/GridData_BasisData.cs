@@ -102,14 +102,7 @@ namespace BoSSS.Foundation.Grid.Classic {
 
                     var Kref = m_Owner.iGeomCells.GetRefElement(j0);
                     int deg; // polynomial degree of integrand: Degree of Jacobi determinat + 2* degree of basis polynomials in ref.-space.
-                    {
-                        int D = m_Owner.SpatialDimension;
-                        deg = Kref.GetInterpolationDegree(cellType);
-                        if(deg > 1)
-                            deg -= 1;
-                        deg *= D;
-                        deg += 2 * Degree;
-                    }
+                    deg = Kref.GetJacobianDeterminantDegree(cellType) + 2 * Degree;
                     var qr = Kref.GetQuadratureRule((int)deg);
                     int K = qr.NoOfNodes;
 
