@@ -66,6 +66,11 @@ namespace ilPSP.LinSolvers.PETSc {
         /// <summary>Writes the final PETSc convergence reason to standard output.</summary>
         public bool EnableKspConvergedReason { get; set; }
 
+        /// <summary>
+        /// Non-converged KSP last iterate with <c>Converged</c> = false instead of throwing.
+        /// </summary>
+        public bool ThrowOnIncompleteConvergence { get; set; } = true;
+
         /// <summary>PETSc convergence reason from the most recent solve.</summary>
         public int ConvergenceReason { get; private set; }
 
@@ -273,13 +278,13 @@ namespace ilPSP.LinSolvers.PETSc {
             }
         }
 
-        static void ValidateResult(IList<double> solution, double residualNorm, int reason) {
+        void ValidateResult(IList<double> solution, double residualNorm, int reason) {
             if(double.IsNaN(residualNorm) || double.IsInfinity(residualNorm)) // ReportFailure has written a report in this case
                 throw new ArithmeticException($"PETSc returned non-finite residual {residualNorm}, KSP reason {PETScFailureReport.KspReasonName(reason)}; "
                     + "see the PETSc failure report in the standard output of MPI rank 0.");
             for(int i = 0; i < solution.Count; i++)
                 if(double.IsNaN(solution[i]) || double.IsInfinity(solution[i])) throw new ArithmeticException($"PETSc returned a non-finite solution at local index {i}.");
-            if(reason <= 0)
+            if(reason <= 0 && ThrowOnIncompleteConvergence)
                 throw new ArithmeticException($"PETSc KSP did not converge; convergence reason {reason}, residual {residualNorm:R}.");
         }
 

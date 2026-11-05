@@ -469,7 +469,7 @@ namespace BoSSS.Solution.LevelSetTools.StokesExtension {
                     // should be replaced by something more sophisticated
                     //var Residual = RHS.CloneAs();
                     //var cExtenstionSolVec = ExtenstionSolVec.CloneAs();
-                    tr.Warning($"StokesExtension.SolveExtension with Multigridoperator failed, trying direct method; got exception");
+                    tr.Warning($"StokesExtension.SolveExtension with Multigridoperator failed, trying direct method; got exception: {e}");
                     OpMtx.Solve_Direct(ExtenstionSolVec, bkup_RHS);
                 }
 

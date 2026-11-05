@@ -293,6 +293,12 @@ namespace BoSSS.Solution.AdvancedSolvers {
         [DataMember]
         public int CoarseKickIn = 90000;
 
+        /// <summary>
+        /// Non-converged KSP last iterate with <c>Converged</c> = false instead of throwing.
+        /// </summary>
+        [DataMember]
+        public bool ThrowOnIncompleteConvergence = true;
+
         public override string Name => $"PETSc Krylov solver (MPI+OMP; {MatrixInput}; {ComposeOptions()})";
 
         public override string Shortname => "PETSc-Krylov";
@@ -305,6 +311,7 @@ namespace BoSSS.Solution.AdvancedSolvers {
                 SecondFieldVariables = SecondFieldVariables == null ? null : (int[])SecondFieldVariables.Clone(),
                 UseGeometricMultigrid = UseGeometricMultigrid,
                 CoarseKickIn = CoarseKickIn,
+                ThrowOnIncompleteConvergence = ThrowOnIncompleteConvergence,
                 EnableKspMonitor = WriteDebugInfoLevel >= 2,
                 EnableKspConvergedReason = WriteDebugInfoLevel >= 1
             };
@@ -386,6 +393,9 @@ namespace BoSSS.Solution.AdvancedSolvers {
         /// <summary>Global-DOF threshold at which the supplied BoSSS hierarchy stops.</summary>
         public int CoarseKickIn { get; set; } = 90000;
 
+        /// <summary>See <see cref="PETScKrylovSolverConfig.ThrowOnIncompleteConvergence"/>.</summary>
+        public bool ThrowOnIncompleteConvergence { get; set; } = true;
+
         /// <summary>Writes managed outer-KSP residual lines to job standard output.</summary>
         public bool EnableKspMonitor { get; set; }
 
@@ -442,6 +452,7 @@ namespace BoSSS.Solution.AdvancedSolvers {
                     Options = ForcePcMultigrid(Options),
                     Hierarchy = BuildGeometricHierarchy(op),
                     MatrixInput = MatrixInput,
+                    ThrowOnIncompleteConvergence = ThrowOnIncompleteConvergence,
                     EnableKspMonitor = EnableKspMonitor,
                     EnableKspConvergedReason = EnableKspConvergedReason
                 };
@@ -449,6 +460,7 @@ namespace BoSSS.Solution.AdvancedSolvers {
                 solver = new PETScKrylovSolver {
                     Options = Options ?? string.Empty,
                     MatrixInput = MatrixInput,
+                    ThrowOnIncompleteConvergence = ThrowOnIncompleteConvergence,
                     EnableKspMonitor = EnableKspMonitor,
                     EnableKspConvergedReason = EnableKspConvergedReason
                 };
