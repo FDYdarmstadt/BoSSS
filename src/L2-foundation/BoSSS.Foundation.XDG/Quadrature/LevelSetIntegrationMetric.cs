@@ -72,7 +72,15 @@ namespace BoSSS.Foundation.XDG.Quadrature {
 
 
             } else {
-                throw new NotSupportedException("todo");
+                // nonlinear cell: same formula as above, i.e. Nanson's formula dS_phys = det(J) * |grad_phys phi| / |grad_ref phi| * dS_ref,
+                // which holds pointwise; only det(J) is not constant anymore and must be evaluated at each node
+                var nodeJacDet = gridData.JacobianDeterminat.GetValue_Cell(qr.Nodes, jCell0, L);
+
+                for(int i = 0; i < L; i++) {
+                    for(int k = 0; k < NoOfNodes; k++) {
+                        metrics[i, k] = nodeJacDet[i, k] / metrics[i, k];
+                    }
+                }
             }
 
 

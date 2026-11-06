@@ -281,7 +281,7 @@ namespace BoSSS.Foundation.XDG {
                     // Reference implementation
                     for (int j = 0; j < Len; j++) {
                         int jCell = j + j0;
-                        bool AffineLinear = iGeomCells.IsCellAffineLinear(j0);
+                        bool AffineLinear = iGeomCells.IsCellAffineLinear(jCell);
                         int Np = levelSet.Basis.GetLength(jCell);
 
                         if(mdaCoordinate == null) {
@@ -617,7 +617,7 @@ namespace BoSSS.Foundation.XDG {
                     // Reference implementation
                     for(int j = 0; j < Len; j++) {
                         int jCell = j + j0;
-                        bool AffineLinear = iGeomCells.IsCellAffineLinear(j0);
+                        bool AffineLinear = iGeomCells.IsCellAffineLinear(jCell);
                         int Np = levelSet.Basis.GetLength(jCell);
 
                         if(mdaCoordinate == null) {
@@ -658,7 +658,7 @@ namespace BoSSS.Foundation.XDG {
                         int Len = ttt.Len;
 #if DEBUG
                         for(int l = j0; l < Len + j0; l++) {
-                            Debug.Assert(ttt.IsLinear == Cells.IsCellAffineLinear(j0));
+                            Debug.Assert(ttt.IsLinear == Cells.IsCellAffineLinear(l));
                         }
 #endif
                         //MultidimensionalArray physGradient = m_owner.Get(NS, j0, Len);

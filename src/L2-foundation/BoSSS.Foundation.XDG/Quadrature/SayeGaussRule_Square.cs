@@ -156,17 +156,27 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             NodeSet nodeOnPsi = psi.ProjectOnto(x_center);
             MultidimensionalArray grad = ReferenceGradient(nodeOnPsi, cell);
 
+            MultidimensionalArray delta1;
+            if (grid.iGeomCells.IsCellAffineLinear(cell)) {
+                MultidimensionalArray jacobian = grid.Jacobian.GetValue_Cell(nodeOnPsi, cell, 1);
+                jacobian = jacobian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
 
-            MultidimensionalArray jacobian = grid.Jacobian.GetValue_Cell(nodeOnPsi, cell, 1);
-            jacobian = jacobian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
+                LevelSet levelSet = lsData.LevelSet as LevelSet;
+                MultidimensionalArray hessian = MultidimensionalArray.Create(1, 1, 2, 2);
+                levelSet.EvaluateHessian(cell, 1, nodeOnPsi, hessian);
+                hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 }).CloneAs();
+                hessian.ApplyAll(x => Math.Abs(x));
 
-            LevelSet levelSet = lsData.LevelSet as LevelSet;
-            MultidimensionalArray hessian = MultidimensionalArray.Create(1, 1, 2, 2);
-            levelSet.EvaluateHessian(cell, 1, nodeOnPsi, hessian);
-            hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 }).CloneAs();
-            hessian.ApplyAll(x => Math.Abs(x));
+                delta1 = diameters.TransposeTo() * jacobian.TransposeTo() * hessian * jacobian * diameters;
+            } else {
+                // nonlinear cell: the box lives in reference coordinates, so the Hessian w.r.t. reference coordinates is used directly;
+                // (J^T H J, with the physical Hessian H, would miss the second derivatives of the cell mapping)
+                MultidimensionalArray hessian = lsData.GetLevelSetReferenceHessian(nodeOnPsi, cell, 1);
+                hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 }).CloneAs();
+                hessian.ApplyAll(x => Math.Abs(x));
 
-            MultidimensionalArray delta1 = diameters.TransposeTo() * jacobian.TransposeTo() * hessian * jacobian * diameters;
+                delta1 = diameters.TransposeTo() * hessian * diameters;
+            }
 
 
             grad.ApplyAll(x => Math.Abs(x));
