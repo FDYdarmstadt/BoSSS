@@ -1108,6 +1108,246 @@ namespace ZwoLevelSetSolver.Tests {
             return C;
         }
 
+        /// <summary>
+        /// Control file for <see cref="ZwoLevelSetSolver.Tests.PlanarCouetteNavierSlip"/>:
+        /// a flat (R=infinity) fluid/solid interface with Navier-slip, closed-form linear exact
+        /// solution -- used to isolate the Navier-slip weak form from curvature/polar effects.
+        /// Ported (2026-11-09) from the Leidenfrost-NavierSlip clone; the slip length reaches
+        /// <see cref="Boundary.NavierCauchyBoundary"/> via betaS_A = mu_A / slipLength
+        /// (see <see cref="ZLS"/>: sliplength = mu_A / betaS_A).
+        /// The initial value is the exact solution.
+        /// </summary>
+        public static ZLS_Control PlanarCouetteNavierSlip(ZwoLevelSetSolver.Tests.PlanarCouetteNavierSlip tst, int p = 2, int h = 3, double BeamDensity = 0.1, int NoOfTimesteps = 20, double dt = 1.0) {
+            ZLS_Control C = new ZLS_Control(p);
+            C.ImmediatePlotPeriod = 1;
+            C.SuperSampling = 3;
+            C.AgglomerationThreshold = 0.2;
+            C.NoOfMultigridLevels = 1;
+
+            #region db
+            C.savetodb = false;
+            C.ProjectName = "Planar-Couette-NavierSlip";
+            C.ContinueOnIoError = false;
+            #endregion
+
+            #region physics
+            C.PhysicalParameters.rho_A = tst.rho_A;
+            C.PhysicalParameters.rho_B = tst.rho_B;
+            C.PhysicalParameters.mu_A = tst.mu_A;
+            C.PhysicalParameters.mu_B = tst.mu_B;
+            C.PhysicalParameters.Sigma = 0.0;
+
+            C.PhysicalParameters.betaS_A = tst.mu_A / tst.slipLength;
+            C.PhysicalParameters.betaS_B = C.PhysicalParameters.betaS_A;
+
+            C.PhysicalParameters.IncludeConvection = tst.IncludeConvection;
+            C.PhysicalParameters.Material = false;
+
+            C.Material = new Solid {
+                Viscosity = tst.mu_A,
+                Lame2 = tst.G,
+                Density = BeamDensity
+            };
+            #endregion
+
+            #region grid
+            C.GridFunc = () => tst.CreateGrid(h);
+            #endregion
+
+            #region init
+            C.InitialValues_Evaluators.Add("Phi", X => -1.0);
+            if(tst.noSolid)
+                C.InitialValues_Evaluators.Add("Phi2", X => -(X[1] + 1000.0));
+            else if(tst.noFluid)
+                C.InitialValues_Evaluators.Add("Phi2", X => (X[1] + 1000.0));
+            else
+                C.AddInitialValue("Phi2", "X => -X[1];", TimeDependent: false);
+
+            int D = tst.SpatialDimension;
+            foreach(var spc in new[] { "A", "B", "C" }) {
+                C.AddExactSolution(BoSSS.Solution.NSECommon.VariableNames.Pressure, spc, tst.GetPress(spc));
+                for(int dd = 0; dd < D; dd++) {
+                    C.AddExactSolution(BoSSS.Solution.NSECommon.VariableNames.Velocity_d(dd), spc, tst.GetU(spc, dd));
+                    C.AddExactSolution(VariableNames.DisplacementComponent(dd), spc, tst.GetDis(spc, dd));
+
+                    C.InitialValues_Evaluators.Add(BoSSS.Solution.NSECommon.VariableNames.Velocity_d(dd) + "#" + spc, tst.GetU(spc, dd).Convert_Xt2X(0.0));
+                    C.InitialValues_Evaluators.Add(VariableNames.DisplacementComponent(dd) + "#" + spc, tst.GetDis(spc, dd).Convert_Xt2X(0.0));
+                }
+                C.InitialValues_Evaluators.Add(BoSSS.Solution.NSECommon.VariableNames.Pressure + "#" + spc, tst.GetPress(spc).Convert_Xt2X(0.0));
+            }
+            #endregion
+
+            #region BC
+            // must match tst.CreateGrid()'s edge tag names -- "Wall" prefix (not "Velocity_Inlet",
+            // see NOTE in PlanarCouetteNavierSlip.cs)
+            string wallLowerTag = BoSSS.Solution.NSECommon.IncompressibleBcType.Wall.ToString() + "_lower";
+            string wallUpperTag = BoSSS.Solution.NSECommon.IncompressibleBcType.Wall.ToString() + "_upper";
+
+            if(tst.noFluid) {
+                C.AddBoundaryValue(wallUpperTag, "DisplacementX", X => tst.uC(tst.H));
+                C.AddBoundaryValue(wallUpperTag, "DisplacementY", X => 0.0);
+            } else {
+                C.AddBoundaryValue(wallUpperTag, "VelocityX", X => tst.UWall);
+                C.AddBoundaryValue(wallUpperTag, "VelocityY", X => 0.0);
+            }
+
+            if(tst.noSolid) {
+                C.AddBoundaryValue(wallLowerTag, "VelocityX", X => tst.uA(-tst.Dp));
+                C.AddBoundaryValue(wallLowerTag, "VelocityY", X => 0.0);
+            } else {
+                C.AddBoundaryValue(wallLowerTag, "DisplacementX", X => 0.0);
+                C.AddBoundaryValue(wallLowerTag, "DisplacementY", X => 0.0);
+            }
+            #endregion
+
+            #region solver
+            C.NonLinearSolver.MaxSolverIterations = 80;
+            C.NonLinearSolver.MinSolverIterations = 4;
+            C.NonLinearSolver.ConvergenceCriterion = 1e-9;
+            C.NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;
+            C.LevelSet_ConvergenceCriterion = 1e-12;
+
+            C.SkipSolveAndEvaluateResidual = false;
+
+            C.AdvancedDiscretizationOptions.FilterConfiguration = CurvatureAlgorithms.FilterConfiguration.NoFilter;
+            C.AdvancedDiscretizationOptions.ViscosityMode = ViscosityMode.Standard;
+            C.AdaptiveMeshRefinement = false;
+            C.DynamicLoadBalancing_On = false;
+            C.DynamicLoadBalancing_RedistributeAtStartup = false;
+            C.GridPartType = GridPartType.METIS;
+            C.StokesExtentionUseBCmap = StokesExtentionBoundaryOption.ZeroFlux;
+            #endregion
+
+            #region time
+            C.TimeSteppingScheme = TimeSteppingScheme.BDF2;
+            C.Timestepper_BDFinit = TimeStepperInit.SingleInit;
+            C.Timestepper_LevelSetHandling = LevelSetHandling.None; // interface is flat and static -- pin it
+            C.TimesteppingMode = AppControl._TimesteppingMode.Transient;
+            C.dtMax = dt;
+            C.dtMin = dt;
+            C.NoOfTimesteps = NoOfTimesteps;
+            C.saveperiod = 1;
+            #endregion
+
+            return C;
+        }
+
+        /// <summary>
+        /// Tilted-but-flat counterpart of <see cref="PlanarCouetteNavierSlip"/>
+        /// -- see <see cref="ZwoLevelSetSolver.Tests.PlanarCouetteNavierSlipTilted"/> for the
+        /// geometry/rationale. Kept as a separate function (not a parameter on
+        /// <see cref="PlanarCouetteNavierSlip"/>) since the grid/BC structure genuinely differs
+        /// (non-periodic 4-tag box vs. the periodic 2-tag original).
+        /// Ported (2026-11-09) from the Leidenfrost-NavierSlip clone.
+        /// </summary>
+        public static ZLS_Control PlanarCouetteNavierSlipTilted(ZwoLevelSetSolver.Tests.PlanarCouetteNavierSlipTilted tst, int p = 2, int h = 3, double BeamDensity = 0.1, int NoOfTimesteps = 20, double dt = 1.0) {
+            ZLS_Control C = new ZLS_Control(p);
+            C.ImmediatePlotPeriod = 1;
+            C.SuperSampling = 3;
+            C.AgglomerationThreshold = 0.2;
+            C.NoOfMultigridLevels = 1;
+
+            #region db
+            C.savetodb = false;
+            C.ProjectName = "Planar-Couette-NavierSlip-Tilted";
+            C.ContinueOnIoError = false;
+            #endregion
+
+            #region physics
+            C.PhysicalParameters.rho_A = tst.rho_A;
+            C.PhysicalParameters.rho_B = tst.rho_B;
+            C.PhysicalParameters.mu_A = tst.mu_A;
+            C.PhysicalParameters.mu_B = tst.mu_B;
+            C.PhysicalParameters.Sigma = 0.0;
+
+            C.PhysicalParameters.betaS_A = tst.mu_A / tst.slipLength;
+            C.PhysicalParameters.betaS_B = C.PhysicalParameters.betaS_A;
+
+            C.PhysicalParameters.IncludeConvection = tst.IncludeConvection;
+            C.PhysicalParameters.Material = false;
+
+            C.Material = new Solid {
+                Viscosity = tst.mu_A,
+                Lame2 = tst.G,
+                Density = BeamDensity
+            };
+            #endregion
+
+            #region grid
+            C.GridFunc = () => tst.CreateGrid(h);
+            #endregion
+
+            #region init
+            C.InitialValues_Evaluators.Add("Phi", X => -1.0);
+            C.InitialValues_Evaluators.Add("Phi2", X => -tst.Eta(X));
+
+            int D = tst.SpatialDimension;
+            foreach(var spc in new[] { "A", "B", "C" }) {
+                C.AddExactSolution(BoSSS.Solution.NSECommon.VariableNames.Pressure, spc, tst.GetPress(spc));
+                for(int dd = 0; dd < D; dd++) {
+                    C.AddExactSolution(BoSSS.Solution.NSECommon.VariableNames.Velocity_d(dd), spc, tst.GetU(spc, dd));
+                    C.AddExactSolution(VariableNames.DisplacementComponent(dd), spc, tst.GetDis(spc, dd));
+
+                    C.InitialValues_Evaluators.Add(BoSSS.Solution.NSECommon.VariableNames.Velocity_d(dd) + "#" + spc, tst.GetU(spc, dd).Convert_Xt2X(0.0));
+                    C.InitialValues_Evaluators.Add(VariableNames.DisplacementComponent(dd) + "#" + spc, tst.GetDis(spc, dd).Convert_Xt2X(0.0));
+                }
+                C.InitialValues_Evaluators.Add(BoSSS.Solution.NSECommon.VariableNames.Pressure + "#" + spc, tst.GetPress(spc).Convert_Xt2X(0.0));
+            }
+            #endregion
+
+            #region BC
+            // must match tst.CreateGrid()'s edge tag names -- 4 tags: top (pure fluid), bottom
+            // (pure solid), side_fluid/side_solid (left+right, separated by species).
+            string wallTopTag = BoSSS.Solution.NSECommon.IncompressibleBcType.Wall.ToString() + "_top";
+            string wallBottomTag = BoSSS.Solution.NSECommon.IncompressibleBcType.Wall.ToString() + "_bottom";
+            string wallSideFluidTag = BoSSS.Solution.NSECommon.IncompressibleBcType.Wall.ToString() + "_side_fluid";
+            string wallSideSolidTag = BoSSS.Solution.NSECommon.IncompressibleBcType.Wall.ToString() + "_side_solid";
+
+            C.AddBoundaryValue(wallTopTag, "VelocityX", X => tst.uA(tst.Eta(X)) * tst.tx);
+            C.AddBoundaryValue(wallTopTag, "VelocityY", X => tst.uA(tst.Eta(X)) * tst.ty);
+
+            C.AddBoundaryValue(wallBottomTag, "DisplacementX", X => tst.uC(tst.Eta(X)) * tst.tx);
+            C.AddBoundaryValue(wallBottomTag, "DisplacementY", X => tst.uC(tst.Eta(X)) * tst.ty);
+
+            C.AddBoundaryValue(wallSideFluidTag, "VelocityX", X => tst.uA(tst.Eta(X)) * tst.tx);
+            C.AddBoundaryValue(wallSideFluidTag, "VelocityY", X => tst.uA(tst.Eta(X)) * tst.ty);
+
+            C.AddBoundaryValue(wallSideSolidTag, "DisplacementX", X => tst.uC(tst.Eta(X)) * tst.tx);
+            C.AddBoundaryValue(wallSideSolidTag, "DisplacementY", X => tst.uC(tst.Eta(X)) * tst.ty);
+            #endregion
+
+            #region solver
+            C.NonLinearSolver.MaxSolverIterations = 80;
+            C.NonLinearSolver.MinSolverIterations = 4;
+            C.NonLinearSolver.ConvergenceCriterion = 1e-9;
+            C.NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;
+            C.LevelSet_ConvergenceCriterion = 1e-12;
+
+            C.SkipSolveAndEvaluateResidual = false;
+
+            C.AdvancedDiscretizationOptions.FilterConfiguration = CurvatureAlgorithms.FilterConfiguration.NoFilter;
+            C.AdvancedDiscretizationOptions.ViscosityMode = ViscosityMode.Standard;
+            C.AdaptiveMeshRefinement = false;
+            C.DynamicLoadBalancing_On = false;
+            C.DynamicLoadBalancing_RedistributeAtStartup = false;
+            C.GridPartType = GridPartType.METIS;
+            C.StokesExtentionUseBCmap = StokesExtentionBoundaryOption.ZeroFlux;
+            #endregion
+
+            #region time
+            C.TimeSteppingScheme = TimeSteppingScheme.BDF2;
+            C.Timestepper_BDFinit = TimeStepperInit.SingleInit;
+            C.Timestepper_LevelSetHandling = LevelSetHandling.None; // interface is flat and static -- pin it
+            C.TimesteppingMode = AppControl._TimesteppingMode.Transient;
+            C.dtMax = dt;
+            C.dtMin = dt;
+            C.NoOfTimesteps = NoOfTimesteps;
+            C.saveperiod = 1;
+            #endregion
+
+            return C;
+        }
+
         public static ZLS_Control CircleCircle(int p = 2, int h = 3, int AMRlvl = 0, double BeamDensity = 0.1) {
             ZLS_Control C = new ZLS_Control(p);
             C.ImmediatePlotPeriod = 1;

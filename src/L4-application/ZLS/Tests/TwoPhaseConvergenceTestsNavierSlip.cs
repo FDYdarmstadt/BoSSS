@@ -46,6 +46,79 @@ namespace ZwoLevelSetSolver.Tests {
             Exact(4);
         }
 
+        /// <summary>
+        /// Diagnostic (2026-11-09, .agent/miao/navier-slip-planar-oldform, Run D): same setup as <see cref="Exact(int)"/>
+        /// (<see cref="FSTC.SmallCircleNavierSlip"/>, curved fluid-solid interface with Navier slip, l = 0.5),
+        /// one mesh level per test case, no pass/fail gate; reports the L2 errors and the interface slip velocity
+        /// (console output, line 'PLANAR-RESULT'); the convergence orders are computed from the reported errors.
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_P2([Values(3, 4, 5, 6)] int h) {
+            ErrorReport(h, false);
+        }
+
+        /// <summary>
+        /// Diagnostic for <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_P2"/>: same, but with the interface kept fixed
+        /// (<see cref="LevelSetHandling.None"/>, as in the planar tests) instead of Lie splitting,
+        /// to separate effects of the interface motion from those of the coupled discretization.
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_FixedInterface_P2([Values(3, 4, 5, 6)] int h) {
+            ErrorReport(h, true);
+        }
+
+        static void ErrorReport(int h, bool fixedInterface) {
+            const int p = 2;
+            var Tst = new FSTaylorCouetteNavierSlip();
+            BoSSS.Solution.Application.DeleteOldPlotFiles();
+            var C = ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, h);
+            C.ImmediatePlotPeriod = -1;
+            if(fixedInterface)
+                C.Timestepper_LevelSetHandling = BoSSS.Solution.XdgTimestepping.LevelSetHandling.None;
+            Console.WriteLine($"Level-set handling: {C.Timestepper_LevelSetHandling}");
+            var newton = new NewtonIterationMonitor();
+            C.NonLinearSolver.CustomIterationCallback += newton.Callback;
+
+            double slipLength = C.PhysicalParameters.mu_A / C.PhysicalParameters.betaS_A;
+            double R = 1 + 0.25 * Math.Sqrt(2); // interface radius, see SmallCircleNavierSlip
+            // fluid: u_theta(r) = A1*r + B1/r, solid velocity 0 (see FSTaylorCouetteNavierSlip.ExactSol.vA)
+            double A1 = 0.678809192607663, B1 = -0.715236770430651;
+            double exactSlip = A1 * R + B1 / R;
+            double exactShearRate = -2 * B1 / (R * R); // e_theta . (grad u + grad u^T) . e_r
+            double[] phiProbe = new[] { 0.3, 1.1, 2.0, 3.5, 5.0 };
+
+            using(var solver = new ZLS()) {
+                solver.Init(C);
+                Exception solverFailure = null;
+                try {
+                    solver.RunSolverMode();
+                } catch(Exception e) {
+                    solverFailure = e;
+                    Console.WriteLine($"solver failed: {e.GetType().Name}: {e.Message}");
+                }
+
+                // the interface normal and tangent vary along the interface: evaluate point by point
+                var results = new List<PlanarCouetteRunResult>();
+                foreach(double phi in phiProbe) {
+                    double[] er = new[] { Math.Cos(phi), Math.Sin(phi) };
+                    double[] et = new[] { -Math.Sin(phi), Math.Cos(phi) };
+                    double[] n = new[] { -er[0], -er[1] }; // fluid (outside) -> solid (inside)
+                    var Rk = PlanarCouetteDiagnostics.Evaluate(solver, C, newton, $"FluidSolidTaylorCouetteNavierSlip(p={p},h={h},phi={phi}" + (fixedInterface ? ",fixedInterface" : "") + ")", p, h,
+                        slipLength, double.NaN, C.dtMax, C.NoOfTimesteps, C.Material.Density,
+                        exactSlip, exactShearRate, et, n, new[] { new[] { R * er[0], R * er[1] } }, Tst.GetPress);
+                    if(solverFailure != null)
+                        Rk.SolverSuccess = false;
+                    results.Add(Rk);
+                }
+                PlanarCouetteDiagnostics.Print(results[0]);
+                foreach(var Rk in results.Skip(1))
+                    Console.WriteLine(Rk.ToRow());
+
+                if(solverFailure != null)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(solverFailure).Throw();
+            }
+        }
+
         public static void Experimental(int p = 2) {
             //double dt = 1.0e200;
             // --test=ZwoLevelSetSolver.Tests.SolidOnlyTests.RotationConvergenceTest
