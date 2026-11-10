@@ -471,7 +471,14 @@ namespace ZwoLevelSetSolver.Tests {
             return C;
         }
 
-        public static ZLS_Control SmallCircleNavierSlip(IZLSTest tst, int p = 2, int h = 3, int AMRlvl = 0, double BeamDensity = 0.1) {
+        /// <summary>
+        /// Control file for <see cref="FSTaylorCouetteNavierSlip"/>: fluid-solid Taylor-Couette flow with Navier slip
+        /// at the curved fluid-solid interface.
+        /// Physical parameters, slip length, interface radius, boundary values, exact solution/initial values
+        /// and the viscosity mode (<see cref="FSTaylorCouetteNavierSlip.ViscosityMode"/>, which must match the traction balance of the exact solution)
+        /// are taken from <paramref name="tst"/>.
+        /// </summary>
+        public static ZLS_Control SmallCircleNavierSlip(FSTaylorCouetteNavierSlip tst, int p = 2, int h = 3, int AMRlvl = 0, double BeamDensity = 0.1) {
             ZLS_Control C = new ZLS_Control(p);
             C.ImmediatePlotPeriod = 1;
             C.SuperSampling = 3;
@@ -502,13 +509,13 @@ namespace ZwoLevelSetSolver.Tests {
             // ===================
             #region physics
 
-            C.PhysicalParameters.rho_A = 1.3;
+            C.PhysicalParameters.rho_A = tst.rho_A;
             C.PhysicalParameters.rho_B = C.PhysicalParameters.rho_A;
-            C.PhysicalParameters.mu_A = 0.2;
+            C.PhysicalParameters.mu_A = tst.mu_A;
             C.PhysicalParameters.mu_B = C.PhysicalParameters.mu_A;
             C.PhysicalParameters.Sigma = 0.9;
 
-            C.PhysicalParameters.betaS_A = C.PhysicalParameters.mu_A / 5e-1;
+            C.PhysicalParameters.betaS_A = C.PhysicalParameters.mu_A / tst.SlipLength;
             C.PhysicalParameters.betaS_B = C.PhysicalParameters.betaS_A;
 
             C.PhysicalParameters.IncludeConvection = true;
@@ -516,7 +523,7 @@ namespace ZwoLevelSetSolver.Tests {
 
             C.Material = new Solid {
                 Viscosity = C.PhysicalParameters.mu_A,
-                Lame2 = 10,
+                Lame2 = tst.ShearModulus,
                 Density = BeamDensity
             };
             #endregion
@@ -580,26 +587,13 @@ namespace ZwoLevelSetSolver.Tests {
             Func<double[], double> PhiFunc = (X => -1);
             C.InitialValues_Evaluators.Add("Phi", PhiFunc);
 
-            Func<double[], double> Phi1Func = delegate (double[] X) {
-                return -(X[1] * X[1] + X[0] * X[0] - (1 + 0.25 * Math.Sqrt(2)) * (1 + 0.25 * Math.Sqrt(2)));
-            };
+            // fluid-solid interface: circle with radius R, quadratic level set (negative in the fluid, i.e. outside)
+            string Rstr = tst.InterfaceRadius.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            C.AddInitialValue("Phi2", $"X => -(X[1] * X[1] + X[0] * X[0] - {Rstr} * {Rstr});", TimeDependent: false);
 
-            //C.InitialValues_Evaluators.Add(VariableNames.SolidLevelSetCG, Phi1Func);
-            C.AddInitialValue("Phi2", "X => -(X[1] * X[1] + X[0] * X[0] - (1 + 0.25 * Math.Sqrt(2)) * (1 + 0.25 * Math.Sqrt(2)));", TimeDependent: false);
-
-            //double A1 = 0.989246814183938;
-            //double B1 = -1.956987256735753;
-            //double A2 = 0.150775722130773;
-            //double B2 = -0.037693930532693;
-
-            //double A1 = 0.871863705195938;
-            //double B1 = -1.487454820783754;
-            //double A2 = 0.123392089093746;
-            //double B2 = -0.030848022273437;
-            double A1 = 0.678809192607663;
-            double B1 = -0.715236770430651;
-            double A2 = 0.078355507813557;
-            double B2 = -0.019588876953389;
+            // exact solution: fluid velocity u_theta(r) = A1*r + B1/r, solid displacement w_theta(r) = A2*r + B2/r,
+            // see FSTaylorCouetteNavierSlip
+            (double A1, double B1, double A2, double B2) = tst.Coefficients;
 
             double InletVelocityX(double[] X, double A, double B) {
                 return -(A * Math.Sqrt(X[0] * X[0] + X[1] * X[1]) + B / Math.Sqrt(X[0] * X[0] + X[1] * X[1])) * X[1] / Math.Sqrt(X[0] * X[0] + X[1] * X[1]);
@@ -607,12 +601,6 @@ namespace ZwoLevelSetSolver.Tests {
             double InletVelocityY(double[] X, double A, double B) {
                 return (A * Math.Sqrt(X[0] * X[0] + X[1] * X[1]) + B / Math.Sqrt(X[0] * X[0] + X[1] * X[1])) * X[0] / Math.Sqrt(X[0] * X[0] + X[1] * X[1]);
             }
-
-            //C.InitialValues_Evaluators.Add("VelocityX#A", X => InletVelocityX(X, A1, B1));
-            //C.InitialValues_Evaluators.Add("VelocityY#A", X => InletVelocityY(X, A1, B1));
-            //C.InitialValues_Evaluators.Add("DisplacementX#C", X => InletVelocityX(X, A2, B2));
-            //C.InitialValues_Evaluators.Add("DisplacementY#C", X => InletVelocityY(X, A2, B2));
-            //C.InitialValues_Evaluators.Add("Pressure#C", X => 0);
 
 
             #endregion
@@ -676,7 +664,8 @@ namespace ZwoLevelSetSolver.Tests {
             C.SkipSolveAndEvaluateResidual = false;
 
             C.AdvancedDiscretizationOptions.FilterConfiguration = CurvatureAlgorithms.FilterConfiguration.NoFilter;
-            C.AdvancedDiscretizationOptions.ViscosityMode = ViscosityMode.Standard;
+            // must match the traction balance of the exact solution (natural condition of the viscous terms of the fluid)
+            C.AdvancedDiscretizationOptions.ViscosityMode = tst.ViscosityMode;
             C.StokesExtentionUseBCmap = StokesExtentionBoundaryOption.ZeroFlux;
             C.AdaptiveMeshRefinement = false;
             C.activeAMRlevelIndicators.Add(new AMRonNarrowband { maxRefinementLevel = AMRlvl });

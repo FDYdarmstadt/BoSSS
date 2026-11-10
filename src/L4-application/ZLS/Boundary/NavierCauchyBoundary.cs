@@ -19,8 +19,12 @@ namespace ZwoLevelSetSolver.Boundary {
         /// surface tension of the interface between <paramref name="fluidSpecies"/> and <paramref name="solidSpecies"/>;
         /// if non-zero, the traction jump sigma * curvature * n is added (requires the curvature parameter of <see cref="VariableNames.SolidLevelSetCG"/>)
         /// </param>
+        /// <param name="navierSlipFormulation">
+        /// discretization of the Navier-slip condition, only relevant for 0 &lt; <paramref name="sliplength"/> &lt; infinity
+        /// </param>
         public NavierCauchyBoundary(string fluidSpecies, string solidSpecies, int d, int D,
-            Solid material, double rho_fluid, double viscosity, double sliplength, double sigmaSolid = 0.0) {
+            Solid material, double rho_fluid, double viscosity, double sliplength, double sigmaSolid = 0.0,
+            NavierSlipFormulation navierSlipFormulation = NavierSlipFormulation.ResidualPenalty) {
 
             codomainName = BoSSS.Solution.NSECommon.EquationNames.MomentumEquationComponent(d);
             this.fluidSpecies = fluidSpecies;
@@ -55,8 +59,20 @@ namespace ZwoLevelSetSolver.Boundary {
                 //AddComponent(new NoSlipVelocityPenaltyFormTangential(fluidSpecies, solidSpecies, d, D, 1, maxViscosity, material.Lame2, sliplength));
                 AddComponent(new NoSlipVelocityPenaltyFormNormal(fluidSpecies, solidSpecies, d, D, 1, maxViscosity, material.Lame2, sliplength));
             } else {
-                Console.Write("using navier slip. ");
-                AddComponent(new NavierSlipVelocityPenaltyForm(fluidSpecies, solidSpecies, d, D, 1, maxViscosity, material.Lame2, sliplength));
+                switch(navierSlipFormulation) {
+                    case NavierSlipFormulation.ResidualPenalty:
+                    Console.Write("using navier slip. ");
+                    AddComponent(new NavierSlipVelocityPenaltyForm(fluidSpecies, solidSpecies, d, D, 1, maxViscosity, material.Lame2, sliplength));
+                    break;
+
+                    case NavierSlipFormulation.NitscheRobin:
+                    Console.Write("using navier slip (Nitsche-Robin). ");
+                    AddComponent(new NavierSlipNitscheRobinForm(fluidSpecies, solidSpecies, d, D, 1, viscosity, material.Viscosity, material.Lame2, sliplength));
+                    break;
+
+                    default:
+                    throw new NotImplementedException();
+                }
                 AddComponent(new NoSlipVelocityPenaltyFormNormal(fluidSpecies, solidSpecies, d, D, 1, maxViscosity, material.Lame2, sliplength));
             }
         }

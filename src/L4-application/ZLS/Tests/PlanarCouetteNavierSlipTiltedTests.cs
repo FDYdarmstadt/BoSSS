@@ -94,6 +94,16 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
+        /// <see cref="PlanarCouetteNavierSlipTilted_NoCutBoundaryCell_Sweep_P2"/> with the Nitsche-type discretization of the Navier-slip condition,
+        /// <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
+        /// </summary>
+        [Test]
+        public static void PlanarCouetteNavierSlipTilted_NoCutBoundaryCell_Sweep_NitscheRobin_P2([Values(3, 4, 8)] int h, [Values(0.05, 0.5, 50.0)] double slipLength) {
+            double tanTheta = h == 4 ? 3.0 / 7.0 : 0.6;
+            RunOnceFull(2, h, 10, 0.1, 1.0, slipLength: slipLength, theta: Math.Atan(tanTheta), formulation: NavierSlipFormulation.NitscheRobin);
+        }
+
+        /// <summary>
         /// Finer mesh (h=6), at the original theta=20deg.
         /// </summary>
         [Test]
@@ -133,7 +143,8 @@ namespace ZwoLevelSetSolver.Tests {
             return (PlanarCouetteRunResult.L2ErrorNames.ToArray(), R.L2Errors);
         }
 
-        public static PlanarCouetteRunResult RunOnceFull(int p, int h, int NoOfTimesteps, double BeamDensity, double dt, double? slipLength = null, double? theta = null) {
+        public static PlanarCouetteRunResult RunOnceFull(int p, int h, int NoOfTimesteps, double BeamDensity, double dt, double? slipLength = null, double? theta = null,
+            NavierSlipFormulation formulation = NavierSlipFormulation.ResidualPenalty) {
             BoSSS.Solution.Application.DeleteOldPlotFiles();
 
             var tst = new PlanarCouetteNavierSlipTilted();
@@ -142,11 +153,13 @@ namespace ZwoLevelSetSolver.Tests {
             if(theta.HasValue)
                 tst.theta = theta.Value;
             var C = ZwoLevelSetSolver.Tests.FSTC.PlanarCouetteNavierSlipTilted(tst, p, h, BeamDensity, NoOfTimesteps, dt);
+            C.NavierSlipFormulation = formulation;
             var newton = new NewtonIterationMonitor();
             C.NonLinearSolver.CustomIterationCallback += newton.Callback;
 
             double thetaDeg = tst.theta * 180.0 / Math.PI;
-            string name = $"PlanarCouetteNavierSlipTilted(p={p},h={h},steps={NoOfTimesteps},rhoC={BeamDensity},dt={dt},l={tst.slipLength},theta={thetaDeg:0.####}deg)";
+            string name = $"PlanarCouetteNavierSlipTilted(p={p},h={h},steps={NoOfTimesteps},rhoC={BeamDensity},dt={dt},l={tst.slipLength},theta={thetaDeg:0.####}deg"
+                + (formulation != NavierSlipFormulation.ResidualPenalty ? $",form={formulation}" : "") + ")";
             Console.WriteLine($"{name}: exact solution a = {tst.a:R}, b = {tst.b:R}, c = {tst.c:R}, d = {tst.d:R}");
 
             using(var solver = new ZLS()) {

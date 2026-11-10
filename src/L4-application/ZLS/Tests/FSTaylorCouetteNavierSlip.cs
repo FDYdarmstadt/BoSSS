@@ -3,6 +3,7 @@ using BoSSS.Foundation.Grid.Classic;
 using BoSSS.Platform.Utils.Geom;
 using BoSSS.Solution.Control;
 using BoSSS.Solution.NSECommon;
+using BoSSS.Solution.XNSECommon;
 using ilPSP;
 using ilPSP.Utils;
 using System;
@@ -15,77 +16,115 @@ namespace ZwoLevelSetSolver.Tests {
 
 
     /// <summary>
-    /// Two-phase Taylor Couette flow, used also as a testscase in publication:
-    /// Kummer, F. (2017). Extended discontinuous Galerkin methods for two-phase flows: the spatial discretization. International Journal for Numerical Methods in Engineering, 109(2):259–289
+    /// Fluid-solid Taylor-Couette flow with Navier slip at the curved fluid-solid interface
+    /// (control file: <see cref="FSTC.SmallCircleNavierSlip"/>):
+    /// - fluid (species A) outside of the circle r = R (<see cref="InterfaceRadius"/>),
+    ///   solid (species C) inside;
+    /// - steady exact solution in polar coordinates (r, theta), see <see cref="ExactSol"/>:
+    ///   fluid velocity u = u(r) e_theta, u(r) = A1 r + B1/r;
+    ///   solid at rest, displacement w = w(r) e_theta, w(r) = A2 r + B2/r;
+    ///   pressure p_A(r) with p_A' = rho_A u^2/r, p_A(R) = 0, p_C = 0.
+    /// - conditions which determine the coefficients:
+    ///   u(Ra) = Ua (<see cref="OuterRadius"/>, <see cref="OuterVelocity"/>),
+    ///   w(Ri) = 0 (<see cref="InnerRadius"/>),
+    ///   Navier slip at r = R, with the symmetric strain rate: u(R) = l (u' - u/r)(R)  (l: <see cref="SlipLength"/>, the solid is at rest),
+    ///   balance of the tangential traction at r = R, see <see cref="TractionVariant"/>.
+    /// - the computational domain is the box [-2,2]^2 without the square [-0.5,0.5]^2;
+    ///   Dirichlet values on both boundaries are taken from the exact solution.
     /// </summary>
+    /// <remarks>
+    /// See <c>.agent/miao/navier-slip-taylor-couette/FINDINGS.md</c> for the derivation.
+    /// </remarks>
     public class FSTaylorCouetteNavierSlip : IZLSTest {
 
-        public enum Mode {
+        /// <summary>
+        /// Which fluid traction enters the balance of the tangential traction at the fluid-solid interface;
+        /// this must match the natural (traction) condition of the viscous terms of the fluid, i.e., the <see cref="BoSSS.Solution.XNSECommon.ViscosityMode"/>.
+        /// </summary>
+        public enum TractionVariant {
 
             /// <summary>
-            /// Entire domain filled with species A
+            /// Physical balance, mu_A (u' - u/r) = G (w' - w/r), i.e. with the fluid traction mu_A (grad u + grad u^T) n;
+            /// this is the natural condition of <see cref="ViscosityMode.FullySymmetric"/> (default of <see cref="ZLS_Control"/>).
             /// </summary>
-            TestIBM = 1,
+            Symmetric = 0,
 
             /// <summary>
-            /// Phase boundary within the domain, <see cref="TestImmersedBoundary"/> is false;
-            /// Note: at the time of writing, we are missing the implementation of the required viscosity mode, 
-            /// so we cannot test IBM and 2-phase simultaneously.
+            /// mu_A u' = G (w' - w/r), i.e. with the fluid traction mu_A (grad u) n;
+            /// this is the natural condition of <see cref="ViscosityMode.Standard"/>, where the viscous term of the fluid is div(mu grad u).
+            /// These are the coefficients which were hard-coded in this test until 2026-11.
             /// </summary>
-            Test2Phase = 2
+            GradUOnly = 1
         }
 
-
-        public FSTaylorCouetteNavierSlip() {
-
-            double Ra = double.NaN, Ri = double.NaN, Rm = double.NaN;
-            double rhoA, rhoB, muA, muB, sigma;
-
-            switch(Mode.Test2Phase) {
-                case Mode.Test2Phase:
-                Ra = 2; // größer Inkreis
-                Ri = Math.Sqrt(2) / 2; // kleinster Inkreis im Gebiet
-                Rm = 0.5 * (Ra + Ri); ; // in the middle
-                this.TestImmersedBoundary = false;
-                rhoA = 0.1;
-                rhoB = 1.3;
-                muA = 0.1;
-                muB = 0.2;
-                sigma = 0.9;
-                break;
-
-                case Mode.TestIBM:
-                Ri = Math.Sqrt(2) / 2; // kleinster Inkreis im Gebiet
-                Rm = Math.Sqrt(2 * 2 + 2 * 2) + 0.5; // ausserhalb
-                Ra = Rm + 1; // noch weiter draußen
-                this.TestImmersedBoundary = true;
-                rhoA = 0.1;
-                rhoB = 0.1;
-                muA = 0.001;
-                muB = 1;
-                sigma = 0.0;
-                break;
-
-                default: throw new ArgumentOutOfRangeException();
-            }
-            exS = new ExactSol(Ri, Rm, Ra, rhoA, rhoB, muA, muB, sigma);
-
-
+        /// <summary>
+        /// ctor
+        /// </summary>
+        /// <param name="variant">see <see cref="TractionVariant"/></param>
+        /// <param name="slipLength">Navier slip length l</param>
+        /// <param name="interfaceRadius">radius R of the fluid-solid interface; if NaN, 1 + sqrt(2)/4</param>
+        public FSTaylorCouetteNavierSlip(TractionVariant variant = TractionVariant.Symmetric, double slipLength = 0.5, double interfaceRadius = double.NaN) {
+            if(double.IsNaN(interfaceRadius))
+                interfaceRadius = 1 + 0.25 * Math.Sqrt(2);
+            this.Variant = variant;
+            exS = new ExactSol(variant, interfaceRadius, slipLength);
         }
 
-
-        public double mu_A => exS.muA;
-
-        public double mu_B => exS.muB;
-
-        public double Sigma => exS.sigma;
-
-        public bool TestImmersedBoundary {
+        /// <summary>
+        /// see <see cref="TractionVariant"/>
+        /// </summary>
+        public TractionVariant Variant {
             get;
             private set;
         }
 
+        /// <summary>
+        /// The viscosity mode for which <see cref="Variant"/> is the exact solution.
+        /// </summary>
+        public ViscosityMode ViscosityMode {
+            get {
+                switch(Variant) {
+                    case TractionVariant.Symmetric: return ViscosityMode.FullySymmetric;
+                    case TractionVariant.GradUOnly: return ViscosityMode.Standard;
+                    default: throw new NotImplementedException();
+                }
+            }
+        }
 
+        /// <summary> Navier slip length l </summary>
+        public double SlipLength => exS.l;
+
+        /// <summary> radius R of the fluid-solid interface </summary>
+        public double InterfaceRadius => exS.R;
+
+        /// <summary> radius Ra at which the fluid velocity is <see cref="OuterVelocity"/> </summary>
+        public double OuterRadius => exS.Ra;
+
+        /// <summary> tangential fluid velocity at <see cref="OuterRadius"/> </summary>
+        public double OuterVelocity => exS.Ua;
+
+        /// <summary> radius Ri at which the displacement of the solid is zero </summary>
+        public double InnerRadius => exS.Ri;
+
+        /// <summary> shear modulus G (<see cref="SolidPhase.Solid.Lame2"/>) of the solid </summary>
+        public double ShearModulus => exS.G;
+
+        /// <summary> exact tangential slip velocity u(R) (the solid is at rest) </summary>
+        public double ExactSlipVelocity => exS.vA(exS.R);
+
+        /// <summary> exact shear rate (u' - u/r)(R), i.e. e_theta . (grad u + grad u^T) . e_r, at the interface </summary>
+        public double ExactShearRate => exS.dvA(exS.R) - exS.vA(exS.R) / exS.R;
+
+        /// <summary> coefficients (A1, B1, A2, B2): fluid velocity u(r) = A1 r + B1/r, solid displacement w(r) = A2 r + B2/r </summary>
+        public (double A1, double B1, double A2, double B2) Coefficients => (exS.A1, exS.B1, exS.A2, exS.B2);
+
+        public double mu_A => exS.muA;
+
+        public double mu_B => exS.muA;
+
+        public double Sigma => 0.9;
+
+        public bool TestImmersedBoundary => false;
 
         public int SpatialDimension => 2;
 
@@ -93,7 +132,7 @@ namespace ZwoLevelSetSolver.Tests {
 
         public double rho_A => exS.rhoA;
 
-        public double rho_B => exS.rhoB;
+        public double rho_B => exS.rhoA;
 
         public bool Material => true;
 
@@ -107,184 +146,168 @@ namespace ZwoLevelSetSolver.Tests {
         ExactSol exS;
 
         /// <summary>
-        /// 
+        /// Steady exact solution in polar coordinates, see <see cref="FSTaylorCouetteNavierSlip"/>.
         /// </summary>
         internal class ExactSol {
-            public const double Ui = 2; // inner radius tangential speed
-            public const double Ua = 1; // outer radius tangential speed
-            
-            public double rhoA;
-            public double rhoB;
-            public double muA;
-            public double muB;
-            public double sigma;
 
-            public double Ri = Math.Sqrt(2) / 2;
-            
-            public double Ra = 2;
+            /// <summary> radius of the fluid-solid interface </summary>
+            public readonly double R;
 
-            public double Rm; //  = (Ri + Ra) / 2;
+            /// <summary> u(Ra) = Ua </summary>
+            public readonly double Ra = 2;
 
-            public ExactSol(double _Ri, double _Rm, double _Ra, double _rhoA, double _rhoB, double _muA, double _muB, double _sigma) {
-                this.Rm = _Rm;
-                this.Ra = _Ra;
-                this.Ri = _Ri;
-                this.rhoA = _rhoA;
-                this.rhoB = _rhoB;
-                this.muA = _muA;
-                this.muB = _muB;
-                this.sigma = _sigma;
+            /// <summary> u(Ra) = Ua </summary>
+            public readonly double Ua = 1;
 
-                _C1A = (Ra.Pow2() * Ri * Ui * muA - Ra.Pow2() * Ri * Ui * muB + Ra * Rm.Pow2() * Ua * muB - Ri * Rm.Pow2() * Ui * muA) / (Ra.Pow2() * Ri.Pow2() * muA - Ra.Pow2() * Ri.Pow2() * muB + Ra.Pow2() * Rm.Pow2() * muB - Ri.Pow2() * Rm.Pow2() * muA);
-                _C1B = (Ra * Ri.Pow2() * Ua * muA - Ra * Ri.Pow2() * Ua * muB + Ra * Rm.Pow2() * Ua * muB - Ri * Rm.Pow2() * Ui * muA) / (Ra.Pow2() * Ri.Pow2() * muA - Ra.Pow2() * Ri.Pow2() * muB + Ra.Pow2() * Rm.Pow2() * muB - Ri.Pow2() * Rm.Pow2() * muA);
-                _C2A = Ri * Ra * Rm.Pow2() * muB * (Ra * Ui - Ri * Ua) / (Ra.Pow2() * Ri.Pow2() * muA - Ra.Pow2() * Ri.Pow2() * muB + Ra.Pow2() * Rm.Pow2() * muB - Ri.Pow2() * Rm.Pow2() * muA);
-                _C2B = Ra * Ri * Rm.Pow2() * muA * (Ra * Ui - Ri * Ua) / (Ra.Pow2() * Ri.Pow2() * muA - Ra.Pow2() * Ri.Pow2() * muB + Ra.Pow2() * Rm.Pow2() * muB - Ri.Pow2() * Rm.Pow2() * muA);
-                _C3A = (1.0 / 2.0) * (-Ra.Pow(4) * Ri.Pow2() * Rm.Pow(3) * Ui.Pow2() * muA.Pow2() * rhoA 
-                    - Ra.Pow(4) * Ri.Pow2() * Rm.Pow(3) * Ui.Pow2() * muA.Pow2() * rhoB 
-                    + Ra.Pow2() * Ri.Pow(4) * Rm.Pow(3) * Ua.Pow2() * muB.Pow2() * rhoA 
-                    + Ra.Pow2() * Ri.Pow(4) * Rm.Pow(3) * Ua.Pow2() * muB.Pow2() * rhoB 
-                    - 2 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ua.Pow2() * muB.Pow2() * rhoB 
-                    + 2 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ui.Pow2() * muA.Pow2() * rhoA 
-                    + 4 * Ra.Pow(4) * Ri.Pow2() * Rm.Pow2() * muA * muB * sigma 
-                    + 4 * Ra.Pow2() * Ri.Pow(4) * Rm.Pow2() * muA * muB * sigma 
-                    - 4 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(4) * muA * muB * sigma 
-                    - Ra.Pow2() * Rm.Pow(7) * Ua.Pow2() * muB.Pow2() * rhoA + Ra.Pow2() * Rm.Pow(7) * Ua.Pow2() * muB.Pow2() * rhoB 
-                    - Ri.Pow2() * Rm.Pow(7) * Ui.Pow2() * muA.Pow2() * rhoA + Ri.Pow2() * Rm.Pow(7) * Ui.Pow2() * muA.Pow2() * rhoB 
-                    - 4 * Ra.Pow(4) * Ri.Pow(4) * muA * muB * sigma 
-                    - 4 * Ra.Pow(4) * Ri.Pow2() * Rm.Pow2() * muB.Pow2() * sigma 
-                    - 4 * Ra.Pow2() * Ri.Pow(4) * Rm.Pow2() * muA.Pow2() * sigma + 2 * Ra.Pow(4) * Ri.Pow(4) * muA.Pow2() * sigma 
-                    + 2 * Ra.Pow(4) * Ri.Pow(4) * muB.Pow2() * sigma + 2 * Ra.Pow(4) * Rm.Pow(4) * muB.Pow2() * sigma 
-                    + 2 * Ri.Pow(4) * Rm.Pow(4) * muA.Pow2() * sigma + 4 * Ra.Pow(3) * Ri.Pow(3) * Rm.Pow(3) * Ua * Ui * muA.Pow2() * rhoB * Math.Log(Rm) 
-                    - 4 * Ra.Pow(3) * Ri.Pow(3) * Rm.Pow(3) * Ua * Ui * muB.Pow2() * rhoA * Math.Log(Rm) 
-                    - 4 * Ra.Pow(3) * Ri * Rm.Pow(5) * Ua * Ui * muB.Pow2() * rhoA * Math.Log(Rm) 
-                    + 4 * Ra.Pow2() * Ri.Pow(4) * Rm.Pow(3) * Ua.Pow2() * muA * muB * rhoB * Math.Log(Rm) 
-                    - 4 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ua.Pow2() * muA * muB * rhoB * Math.Log(Rm) 
-                    + 4 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ui.Pow2() * muA * muB * rhoA * Math.Log(Rm) 
-                    + 4 * Ra * Ri.Pow(3) * Rm.Pow(5) * Ua * Ui * muA.Pow2() * rhoB * Math.Log(Rm) 
-                    - 2 * Ra.Pow(3) * Ri * Rm.Pow(5) * Ua * Ui * muA * muB * rhoA + 2 * Ra * Ri.Pow(3) * Rm.Pow(5) * Ua * Ui * muA * muB * rhoB 
-                    + 2 * Ra * Ri * Rm.Pow(7) * Ua * Ui * muA * muB * rhoA - 2 * Ra * Ri * Rm.Pow(7) * Ua * Ui * muA * muB * rhoB 
-                    - 4 * Ra.Pow(4) * Ri.Pow2() * Rm.Pow(3) * Ui.Pow2() * muA * muB * rhoA * Math.Log(Rm) 
-                    + 4 * Ra.Pow(3) * Ri.Pow(3) * Rm.Pow(3) * Ua * Ui * muA * muB * rhoA * Math.Log(Rm) 
-                    - 4 * Ra.Pow(3) * Ri.Pow(3) * Rm.Pow(3) * Ua * Ui * muA * muB * rhoB * Math.Log(Rm) 
-                    + 4 * Ra.Pow(3) * Ri * Rm.Pow(5) * Ua * Ui * muA * muB * rhoB * Math.Log(Rm) 
-                    - 4 * Ra * Ri.Pow(3) * Rm.Pow(5) * Ua * Ui * muA * muB * rhoA * Math.Log(Rm) 
-                    + 4 * Ra.Pow(4) * Ri.Pow2() * Rm.Pow(3) * Ui.Pow2() * muB.Pow2() * rhoA * Math.Log(Rm) 
-                    - 4 * Ra.Pow2() * Ri.Pow(4) * Rm.Pow(3) * Ua.Pow2() * muA.Pow2() * rhoB * Math.Log(Rm) 
-                    + 4 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ua.Pow2() * muB.Pow2() * rhoA * Math.Log(Rm) 
-                    - 4 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ui.Pow2() * muA.Pow2() * rhoB * Math.Log(Rm) 
-                    + 2 * Ra.Pow(4) * Ri.Pow2() * Rm.Pow(3) * Ui.Pow2() * muA * muB * rhoA 
-                    + 2 * Ra.Pow(3) * Ri.Pow(3) * Rm.Pow(3) * Ua * Ui * muA.Pow2() * rhoB 
-                    - 2 * Ra.Pow(3) * Ri.Pow(3) * Rm.Pow(3) * Ua * Ui * muB.Pow2() * rhoA 
-                    + 2 * Ra.Pow(3) * Ri * Rm.Pow(5) * Ua * Ui * muB.Pow2() * rhoA 
-                    - 2 * Ra.Pow2() * Ri.Pow(4) * Rm.Pow(3) * Ua.Pow2() * muA * muB * rhoB 
-                    + 2 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ua.Pow2() * muA * muB * rhoB 
-                    - 2 * Ra.Pow2() * Ri.Pow2() * Rm.Pow(5) * Ui.Pow2() * muA * muB * rhoA 
-                    - 2 * Ra * Ri.Pow(3) * Rm.Pow(5) * Ua * Ui * muA.Pow2() * rhoB
-                    ) / (Rm * (Ra.Pow2() * Ri.Pow2() * muA - Ra.Pow2() * Ri.Pow2() * muB + Ra.Pow2() * Rm.Pow2() * muB - Ri.Pow2() * Rm.Pow2() * muA).Pow2());
-                _C3B = 0;
+            /// <summary> w(Ri) = 0 </summary>
+            public readonly double Ri = 0.5;
 
-                if(_C1A.IsNaNorInf())
-                    throw new ArithmeticException();
-                if(_C2A.IsNaNorInf())
-                    throw new ArithmeticException();
-                if(_C3A.IsNaNorInf())
-                    throw new ArithmeticException();
-                if(_C1B.IsNaNorInf())
-                    throw new ArithmeticException();
-                if(_C2B.IsNaNorInf())
-                    throw new ArithmeticException();
-                if(_C3B.IsNaNorInf())
+            /// <summary> slip length </summary>
+            public readonly double l;
+
+            public readonly double rhoA = 1.3;
+
+            public readonly double muA = 0.2;
+
+            /// <summary> shear modulus of the solid </summary>
+            public readonly double G = 10;
+
+            /// <summary> fluid velocity u(r) = A1 r + B1/r </summary>
+            public readonly double A1, B1;
+
+            /// <summary> solid displacement w(r) = A2 r + B2/r </summary>
+            public readonly double A2, B2;
+
+            /// <summary> integration constant of the fluid pressure, such that p_A(R) = 0 </summary>
+            readonly double pConst;
+
+            public ExactSol(TractionVariant variant, double _R, double _l) {
+                this.R = _R;
+                this.l = _l;
+                if(!(Ri < R && R < Ra))
+                    throw new ArgumentOutOfRangeException("interface radius out of range");
+                if(!(l > 0) || l.IsNaNorInf())
+                    throw new ArgumentOutOfRangeException("slip length must be positive and finite");
+
+                // fluid: u(Ra) = Ua  and  u(R) = l (u' - u/r)(R) = -2 l B1 / R^2
+                B1 = -(Ua / Ra) * R / (1 / R - R / (Ra * Ra) + 2 * l / (R * R));
+                A1 = (Ua - B1 / Ra) / Ra;
+
+                // solid: w(Ri) = 0  and  balance of the tangential traction, G (w' - w/r)(R) = -2 G B2 / R^2
+                switch(variant) {
+                    case TractionVariant.Symmetric:
+                    // mu_A (u' - u/r) = G (w' - w/r)
+                    B2 = muA * B1 / G;
+                    break;
+
+                    case TractionVariant.GradUOnly:
+                    // mu_A u' = G (w' - w/r)
+                    B2 = -muA * (A1 - B1 / (R * R)) * R * R / (2 * G);
+                    break;
+
+                    default: throw new NotImplementedException();
+                }
+                A2 = -B2 / (Ri * Ri);
+
+                pConst = 0;
+                pConst = -pA(R);
+
+                if(A1.IsNaNorInf() || B1.IsNaNorInf() || A2.IsNaNorInf() || B2.IsNaNorInf() || pConst.IsNaNorInf())
                     throw new ArithmeticException();
             }
-
-            double _C1A, _C1B, _C2A, _C2B, _C3A, _C3B;
 
             /// <summary>
             /// tangential velocity, phase A, radial coordinates
             /// </summary>
             public double vA(double r) {
-                //return _C1A * r + _C2A / r;
-                //return 0.989246814183938 * r - 1.956987256735753 / r;
-                //return 0.871863705195938 * r - 1.487454820783754 / r;
-                return 0.678809192607663 * r - 0.715236770430651 / r;
+                return A1 * r + B1 / r;
+            }
+
+            /// <summary>
+            /// radial derivative of <see cref="vA"/>
+            /// </summary>
+            public double dvA(double r) {
+                return A1 - B1 / (r * r);
             }
 
             /// <summary>
             /// velocity, phase B, radial coordinates
             /// </summary>
             public double vB(double r) {
-                //return _C1B * r + _C2B / r;
-                //return 0.135217492469620 * r - 0.033804373117405 / r;
-                return 0;
-            }
-
-            public double vC(double r) {
-                //return _C1B * r + _C2B / r;
-                //return 0.135217492469620 * r - 0.033804373117405 / r;
                 return 0;
             }
 
             /// <summary>
-            /// pressure, phase A, radial coordinates
+            /// velocity of the solid: at rest
+            /// </summary>
+            public double vC(double r) {
+                return 0;
+            }
+
+            /// <summary>
+            /// pressure, phase A, radial coordinates: p' = rho u^2 / r, p(R) = 0
             /// </summary>
             public double pA(double r) {
-                //return 0.636096018592496 * r.Pow2() - 2.489369429966983 / (r.Pow2()) - 5.033452863723462 * Math.Log(r) + 1.717144755155103; //Didn't consider the pressure jump between fluid and solid. 
-                //return 0.494095108284694 * r.Pow2() - 1.438139198517339 / (r.Pow2()) - 3.371830465536219 * Math.Log(r) + 0.900495009763055; //Didn't consider the pressure jump between fluid and solid. 
-                return 0.299508247979634 * r.Pow2() - 0.332516364554444 / (r.Pow2()) - 1.262324166114291 * Math.Log(r) + 0.014910424673196; //Didn't consider the pressure jump between fluid and solid. 
+                return rhoA * (0.5 * A1 * A1 * r * r - 0.5 * B1 * B1 / (r * r) + 2 * A1 * B1 * Math.Log(r)) + pConst;
             }
 
             /// <summary>
             /// pressure, phase B, radial coordinates
             /// </summary>
             public double pB(double r) {
-                //return 0.5 * rhoB * _C1B.Pow2() * r.Pow2() - 0.5 * rhoB * _C2B.Pow2() / (r.Pow2()) + 2 * rhoB * _C1B * _C2B * Math.Log(r) + _C3B;
-                return 0;
-            }
-
-            public double pC(double r) {
-                //return 0.5 * rhoB * _C1B.Pow2() * r.Pow2() - 0.5 * rhoB * _C2B.Pow2() / (r.Pow2()) + 2 * rhoB * _C1B * _C2B * Math.Log(r) + _C3B;
                 return 0;
             }
 
             /// <summary>
-            /// tangential velocity, phase A, radial coordinates
+            /// pressure of the solid
+            /// </summary>
+            public double pC(double r) {
+                return 0;
+            }
+
+            /// <summary>
+            /// tangential displacement, phase A, radial coordinates
             /// </summary>
             public double uA(double r) {
-                //return _C1A * r + _C2A / r;
-                //return 0.922554663967561 * r - 1.690218655870246 / r;
                 return 0;
             }
 
             /// <summary>
-            /// velocity, phase B, radial coordinates
+            /// tangential displacement, phase B, radial coordinates
             /// </summary>
             public double uB(double r) {
-                //return _C1B * r + _C2B / r;
                 return 0;
             }
 
+            /// <summary>
+            /// tangential displacement of the solid, radial coordinates
+            /// </summary>
             public double uC(double r) {
-                //return _C1B * r + _C2B / r;
-                //return 0.150775722130773 * r - 0.037693930532693 / r;
-                //return 0.123392089093746 * r - 0.030848022273437 / r;
-                return 0.078355507813557 * r - 0.019588876953389 / r;
+                return A2 * r + B2 / r;
+            }
+
+            /// <summary>
+            /// radial derivative of <see cref="uC"/>
+            /// </summary>
+            public double duC(double r) {
+                return A2 - B2 / (r * r);
             }
 
 
-            public double UA1(double[] X, double t) { 
-                return (-X[1] / X.L2Norm()) * vA(X.L2Norm()); 
+            public double UA1(double[] X, double t) {
+                return (-X[1] / X.L2Norm()) * vA(X.L2Norm());
             }
-            
-            public double UA2(double[] X, double t) { 
-                return (+X[0] / X.L2Norm()) * vA(X.L2Norm()); 
+
+            public double UA2(double[] X, double t) {
+                return (+X[0] / X.L2Norm()) * vA(X.L2Norm());
             }
-            
-            public double UB1(double[] X, double t) { 
-                return (-X[1] / X.L2Norm()) * vB(X.L2Norm()); 
+
+            public double UB1(double[] X, double t) {
+                return (-X[1] / X.L2Norm()) * vB(X.L2Norm());
             }
-            
-            public double UB2(double[] X, double t) { 
-                return (+X[0] / X.L2Norm()) * vB(X.L2Norm()); 
+
+            public double UB2(double[] X, double t) {
+                return (+X[0] / X.L2Norm()) * vB(X.L2Norm());
             }
 
             public double UC1(double[] X, double t) {
@@ -295,14 +318,14 @@ namespace ZwoLevelSetSolver.Tests {
                 return (+X[0] / X.L2Norm()) * vC(X.L2Norm());
             }
 
-            public double PA(double[] X, double t) { 
+            public double PA(double[] X, double t) {
                 double p = pA(X.L2Norm());
                 if(p.IsNaNorInf())
                     throw new ArithmeticException();
                 return p;
             }
-            
-            public double PB(double[] X, double t) { 
+
+            public double PB(double[] X, double t) {
                 double p = pB(X.L2Norm());
                 if(p.IsNaNorInf())
                     throw new ArithmeticException();
@@ -342,7 +365,24 @@ namespace ZwoLevelSetSolver.Tests {
 
         }
 
-
+        /// <summary>
+        /// Residuals of the conditions which define the exact solution (all should be at round-off level):
+        /// u(Ra) - Ua, w(Ri), Navier-slip condition u(R) - l (u' - u/r)(R),
+        /// balance of the tangential traction at r = R for <see cref="TractionVariant.Symmetric"/> and for <see cref="TractionVariant.GradUOnly"/>
+        /// (only the one which corresponds to <see cref="Variant"/> vanishes), and p_A(R).
+        /// </summary>
+        public (double OuterVelocity, double InnerDisplacement, double NavierSlip, double TractionSymmetric, double TractionGradUOnly, double InterfacePressure) CheckExactSolution() {
+            double R = exS.R;
+            double shearRate = exS.dvA(R) - exS.vA(R) / R;
+            double solidTraction = exS.G * (exS.duC(R) - exS.uC(R) / R);
+            return (
+                exS.vA(exS.Ra) - exS.Ua,
+                exS.uC(exS.Ri),
+                exS.vA(R) - exS.l * shearRate,
+                exS.muA * shearRate - solidTraction,
+                exS.muA * exS.dvA(R) - solidTraction,
+                exS.pA(R));
+        }
 
 
         public double[] AcceptableL2Error => new double[] { 1, 1, 1, 1, 1 };
@@ -350,9 +390,9 @@ namespace ZwoLevelSetSolver.Tests {
         public double[] AcceptableResidual => new double[] { 1, 1, 1, 1, 1 };
 
         string innerWallTag = IncompressibleBcType.Velocity_Inlet.ToString() + "_inner";
-        
+
         string outerWallTag = IncompressibleBcType.Velocity_Inlet.ToString() + "_outer";
-        
+
         public GridCommons CreateGrid(int Resolution) {
 
 
@@ -379,11 +419,11 @@ namespace ZwoLevelSetSolver.Tests {
         public IDictionary<string, AppControl.BoundaryValueCollection> GetBoundaryConfig() {
             var config = new Dictionary<string, AppControl.BoundaryValueCollection>();
 
-            
+
             config.Add(innerWallTag, new AppControl.BoundaryValueCollection());
             config[innerWallTag].Evaluators.Add(BoSSS.Solution.NSECommon.VariableNames.Velocity_d(0) + "#A", exS.UA1);
             config[innerWallTag].Evaluators.Add(BoSSS.Solution.NSECommon.VariableNames.Velocity_d(1) + "#A", exS.UA2);
-            
+
 
             config.Add(outerWallTag, new AppControl.BoundaryValueCollection());
             if(TestImmersedBoundary) {
@@ -404,30 +444,25 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
-        /// Circle at radius <see cref="Rm"/>;
-        /// - interior is negative, i.e. species A
-        /// - exterior is positive, i.e. species B
+        /// Fluid-fluid level set: not used, the entire fluid domain is species A
         /// </summary>
-        /// <returns></returns>
         public Func<double[], double, double> GetPhi() {
-            
-            Func<double[], double, double> phiFunc =  (X, t) => X.L2NormPow2() - exS.Rm.Pow2();  // quadratic form
-
-            double[] Xtest = new[] { Math.Cos(0.77) * exS.Rm, Math.Sin(0.77) * exS.Rm };
-            var valTest = phiFunc(Xtest, 0.0);
-
-
-            return phiFunc;
+            return (X, t) => -1.0;
         }
 
+        /// <summary>
+        /// Level set of the fluid-solid interface, a circle with radius <see cref="InterfaceRadius"/>:
+        /// negative in the fluid (outside), positive in the solid (inside); quadratic form
+        /// </summary>
         public Func<double[], double, double> GetPhi2() {
-            return (X, t) => - X.L2NormPow2() + (exS.Ri + 0.1).Pow2();  // quadratic form; fluid domain is negative w.r.t. second level-set
+            double R = exS.R;
+            return (X, t) => -(X.L2NormPow2() - R * R);
         }
 
         public Func<double[], double, double> GetPhi2U(int d) {
             switch(d) {
-                case 0: return exS.UA1;
-                case 1: return exS.UA2;
+                case 0: return exS.UC1;
+                case 1: return exS.UC2;
                 default: throw new ArgumentOutOfRangeException();
             }
         }
@@ -442,7 +477,7 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         public Func<double[], double, double> GetU(string species, int d) {
-            
+
             switch(d) {
                 case 0:
                 switch(species) {

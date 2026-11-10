@@ -12,9 +12,38 @@ using ZwoLevelSetSolver.SolidPhase;
 
 
 namespace ZwoLevelSetSolver {
+
+    /// <summary>
+    /// Discretization of the Navier-slip condition (0 &lt; slip length &lt; infinity) at the fluid-solid interface,
+    /// see <see cref="Boundary.NavierCauchyBoundary"/> and <see cref="ZLS_Control.NavierSlipFormulation"/>.
+    /// </summary>
+    public enum NavierSlipFormulation {
+
+        /// <summary>
+        /// Default: penalty of the residual of the Navier-slip condition, formed with the shear stress of the fluid,
+        /// with a penalty factor proportional to 1/h (<see cref="Boundary.NavierSlipVelocityPenaltyForm"/>).
+        /// </summary>
+        ResidualPenalty = 0,
+
+        /// <summary>
+        /// Nitsche-type formulation for Robin conditions (Juntunen and Stenberg 2009; Winter, Schott, Massing and Wall 2018),
+        /// without adjoint-consistency terms (<see cref="Boundary.NavierSlipNitscheRobinForm"/>):
+        /// the penalty factor is scaled with 1/(1 + eta*l) and the residual is formed with the average traction, so that
+        /// for slip lengths l which are large compared to the cell size the Navier-slip condition is imposed weakly, as a friction law.
+        /// </summary>
+        NitscheRobin = 1
+    }
+
     public class ZLS_Control : XNSE_Control {
         [DataMember]
         public Solid Material = new AllOne();
+
+        /// <summary>
+        /// Discretization of the Navier-slip condition at the fluid-solid interface; only relevant for a positive and finite slip length
+        /// (<see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_A"/>, <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_B"/>).
+        /// </summary>
+        [DataMember]
+        public NavierSlipFormulation NavierSlipFormulation = NavierSlipFormulation.ResidualPenalty;
 
         [DataMember]
         public int Degree { get; private set; }

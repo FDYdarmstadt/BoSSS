@@ -4,6 +4,7 @@ using ZwoLevelSetSolver.Tests;
 using BoSSS.Solution.Control;
 using BoSSS.Solution;
 using BoSSS.Solution.Statistic;
+using BoSSS.Solution.XNSECommon;
 using ilPSP;
 using NUnit.Framework;
 using System;
@@ -47,10 +48,54 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
-        /// Diagnostic (2026-11-09, .agent/miao/navier-slip-planar-oldform, Run D): same setup as <see cref="Exact(int)"/>
-        /// (<see cref="FSTC.SmallCircleNavierSlip"/>, curved fluid-solid interface with Navier slip, l = 0.5),
+        /// Checks (pure arithmetic, no simulation) that the exact solutions of <see cref="FSTaylorCouetteNavierSlip"/> fulfill their defining conditions:
+        /// outer velocity, zero displacement at the inner radius, Navier-slip condition, pressure, and the traction balance
+        /// which corresponds to the respective <see cref="FSTaylorCouetteNavierSlip.TractionVariant"/> (and not the other one);
+        /// further, that <see cref="FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly"/> reproduces the coefficients
+        /// which were hard-coded in this test (and in <see cref="FSTC.SmallCircleNavierSlip"/>) until 2026-11.
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ExactSolutionCheck() {
+            foreach(var variant in new[] { FSTaylorCouetteNavierSlip.TractionVariant.Symmetric, FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly }) {
+                foreach(double l in new[] { 0.05, 0.5, 5.0 }) {
+                    foreach(double R in new[] { double.NaN, 1.0, 1.7 }) {
+                        var Tst = new FSTaylorCouetteNavierSlip(variant, l, R);
+                        var chk = Tst.CheckExactSolution();
+                        var (A1, B1, A2, B2) = Tst.Coefficients;
+                        Console.WriteLine($"{variant}, l = {l}, R = {Tst.InterfaceRadius}: A1 = {A1:R}, B1 = {B1:R}, A2 = {A2:R}, B2 = {B2:R}; residuals: {chk}");
+
+                        const double tol = 1e-13;
+                        Assert.LessOrEqual(Math.Abs(chk.OuterVelocity), tol, "outer velocity");
+                        Assert.LessOrEqual(Math.Abs(chk.InnerDisplacement), tol, "inner displacement");
+                        Assert.LessOrEqual(Math.Abs(chk.NavierSlip), tol, "Navier-slip condition");
+                        Assert.LessOrEqual(Math.Abs(chk.InterfacePressure), tol, "pressure at the interface");
+                        double tractionOwn = variant == FSTaylorCouetteNavierSlip.TractionVariant.Symmetric ? chk.TractionSymmetric : chk.TractionGradUOnly;
+                        double tractionOther = variant == FSTaylorCouetteNavierSlip.TractionVariant.Symmetric ? chk.TractionGradUOnly : chk.TractionSymmetric;
+                        Assert.LessOrEqual(Math.Abs(tractionOwn), tol, "traction balance");
+                        // the two traction balances differ by mu_A * u(R)/R:
+                        Assert.LessOrEqual(Math.Abs(Math.Abs(tractionOther) - Tst.mu_A * Tst.ExactSlipVelocity / Tst.InterfaceRadius), tol, "difference of the traction balances");
+                        Assert.Greater(Math.Abs(tractionOther), 1e-3, "the two variants should be distinguishable");
+                    }
+                }
+            }
+
+            {
+                // coefficients which were hard-coded until 2026-11
+                var (A1, B1, A2, B2) = (new FSTaylorCouetteNavierSlip(FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly)).Coefficients;
+                Assert.LessOrEqual(Math.Abs(A1 - 0.678809192607663), 1e-14);
+                Assert.LessOrEqual(Math.Abs(B1 - (-0.715236770430651)), 1e-14);
+                Assert.LessOrEqual(Math.Abs(A2 - 0.078355507813557), 1e-14);
+                Assert.LessOrEqual(Math.Abs(B2 - (-0.019588876953389)), 1e-14);
+            }
+        }
+
+        /// <summary>
+        /// Curved fluid-solid interface with Navier slip (<see cref="FSTC.SmallCircleNavierSlip"/>, l = 0.5) in the configuration of the droplet simulations
+        /// (<see cref="ViscosityMode.FullySymmetric"/>, exact solution <see cref="FSTaylorCouetteNavierSlip.TractionVariant.Symmetric"/>),
+        /// level sets evolved by Lie splitting as in the control file;
         /// one mesh level per test case, no pass/fail gate; reports the L2 errors and the interface slip velocity
-        /// (console output, line 'PLANAR-RESULT'); the convergence orders are computed from the reported errors.
+        /// (console output, lines 'PLANAR-RESULT'); the convergence orders are computed from the reported errors.
+        /// See .agent/miao/navier-slip-taylor-couette (and, for the predecessor "Run D", .agent/miao/navier-slip-planar-oldform).
         /// </summary>
         [Test]
         public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_P2([Values(3, 4, 5, 6)] int h) {
@@ -58,34 +103,120 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
-        /// Diagnostic for <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_P2"/>: same, but with the interface kept fixed
-        /// (<see cref="LevelSetHandling.None"/>, as in the planar tests) instead of Lie splitting,
+        /// Same as <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_P2"/>, but with the interface kept fixed
+        /// (<see cref="BoSSS.Solution.XdgTimestepping.LevelSetHandling.None"/>, as in the planar tests) instead of Lie splitting,
         /// to separate effects of the interface motion from those of the coupled discretization.
         /// </summary>
         [Test]
-        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_FixedInterface_P2([Values(3, 4, 5, 6)] int h) {
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_FixedInterface_P2([Values(3, 4, 5, 6, 7)] int h) {
             ErrorReport(h, true);
         }
 
-        static void ErrorReport(int h, bool fixedInterface) {
-            const int p = 2;
-            var Tst = new FSTaylorCouetteNavierSlip();
+        /// <summary>
+        /// Same as <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_FixedInterface_P2"/>, for all four combinations of
+        /// exact solution (<paramref name="symmetricExactSolution"/>: <see cref="FSTaylorCouetteNavierSlip.TractionVariant.Symmetric"/>, otherwise <see cref="FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly"/>)
+        /// and viscosity mode of the fluid (<paramref name="fullySymmetricViscosity"/>: <see cref="ViscosityMode.FullySymmetric"/>, otherwise <see cref="ViscosityMode.Standard"/>):
+        /// - (true, true): configuration of the droplet simulations;
+        /// - (false, false): the configuration of this test until 2026-11 ("Run D" of .agent/miao/navier-slip-planar-oldform);
+        /// - the two other combinations are inconsistent on purpose (diagnostic).
+        /// Not a [Test]: diagnostic of .agent/miao/navier-slip-taylor-couette (FINDINGS.md); expensive, and some cases are known to fail.
+        /// To run a case, activate the attribute.
+        /// </summary>
+        //[Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_Variants_FixedInterface_P2([Values(3, 4, 5, 6, 7)] int h, [Values(true, false)] bool symmetricExactSolution, [Values(true, false)] bool fullySymmetricViscosity) {
+            ErrorReport(h, true,
+                symmetricExactSolution ? FSTaylorCouetteNavierSlip.TractionVariant.Symmetric : FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly,
+                fullySymmetricViscosity ? ViscosityMode.FullySymmetric : ViscosityMode.Standard);
+        }
+
+        /// <summary>
+        /// Diagnostic: same as <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_FixedInterface_P2"/> (configuration of the droplet simulations, fixed interface),
+        /// for other DG degrees <paramref name="p"/> (velocity and displacement; pressure: p - 1) and slip lengths.
+        /// Not a [Test]: diagnostic of .agent/miao/navier-slip-taylor-couette (FINDINGS.md); expensive, and some cases are known to fail.
+        /// To run a case, activate the attribute.
+        /// </summary>
+        //[Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_Diagnostic_FixedInterface([Values(3, 4, 5, 6, 7)] int h, [Values(1, 2, 3)] int p, [Values(0.05, 0.5, 5.0)] double slipLength) {
+            ErrorReport(h, true, p: p, slipLength: slipLength);
+        }
+
+        /// <summary>
+        /// Same as <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_Diagnostic_FixedInterface"/>, but with the
+        /// Nitsche-type discretization of the Navier-slip condition, <see cref="NavierSlipFormulation.NitscheRobin"/>
+        /// (not the default; the default is <see cref="NavierSlipFormulation.ResidualPenalty"/>).
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_NitscheRobin_FixedInterface([Values(3, 4, 5, 6, 7)] int h, [Values(1, 2, 3)] int p, [Values(0.05, 0.5, 5.0)] double slipLength) {
+            ErrorReport(h, true, p: p, slipLength: slipLength, navierSlipFormulation: NavierSlipFormulation.NitscheRobin);
+        }
+
+        /// <summary>
+        /// Same as <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_P2"/> (level sets evolved by Lie splitting), but with
+        /// <see cref="NavierSlipFormulation.NitscheRobin"/>.
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_NitscheRobin_P2([Values(3, 4, 5, 6)] int h) {
+            ErrorReport(h, false, navierSlipFormulation: NavierSlipFormulation.NitscheRobin);
+        }
+
+        /// <summary>
+        /// Diagnostic for the moving interface (level sets evolved by Lie splitting, as in <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_P2"/>):
+        /// 20 time steps with other time step sizes <paramref name="dt"/>, for both discretizations of the Navier-slip condition.
+        /// Not a [Test]: diagnostic of .agent/miao/navier-slip-taylor-couette (FINDINGS.md); expensive, and some cases are known to fail.
+        /// To run a case, activate the attribute.
+        /// </summary>
+        //[Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_Diagnostic_LieSplitting_P2([Values(5, 6)] int h, [Values(0.25, 0.5, 1.0, 2.0, 4.0)] double dt, [Values(false, true)] bool nitscheRobin) {
+            ErrorReport(h, false, dt: dt, navierSlipFormulation: nitscheRobin ? NavierSlipFormulation.NitscheRobin : NavierSlipFormulation.ResidualPenalty);
+        }
+
+        /// <summary>
+        /// One run of <see cref="FSTC.SmallCircleNavierSlip"/> with error report (no pass/fail gate).
+        /// </summary>
+        /// <param name="h">mesh level, 2^h x 2^h cells in the box [-2,2]^2</param>
+        /// <param name="fixedInterface">if true, the level sets are not evolved</param>
+        /// <param name="exactSolution">traction balance of the exact solution, which is also used for the boundary and initial values</param>
+        /// <param name="viscosityMode">viscosity mode of the fluid; if null, the one which matches <paramref name="exactSolution"/></param>
+        /// <param name="NoOfProbePoints">number of uniformly distributed probe points on the interface, in addition to the 5 points used in "Run D"</param>
+        static PlanarCouetteRunResult ErrorReport(int h, bool fixedInterface,
+            FSTaylorCouetteNavierSlip.TractionVariant exactSolution = FSTaylorCouetteNavierSlip.TractionVariant.Symmetric, ViscosityMode? viscosityMode = null,
+            int p = 2, double slipLength = 0.5, double interfaceRadius = double.NaN,
+            int NoOfTimesteps = 20, double dt = 1.0, double agglomerationThreshold = 0.2, int NoOfProbePoints = 360,
+            NavierSlipFormulation navierSlipFormulation = NavierSlipFormulation.ResidualPenalty) {
+
+            var Tst = new FSTaylorCouetteNavierSlip(exactSolution, slipLength, interfaceRadius);
             BoSSS.Solution.Application.DeleteOldPlotFiles();
             var C = ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, h);
             C.ImmediatePlotPeriod = -1;
             if(fixedInterface)
                 C.Timestepper_LevelSetHandling = BoSSS.Solution.XdgTimestepping.LevelSetHandling.None;
+            if(viscosityMode != null)
+                C.AdvancedDiscretizationOptions.ViscosityMode = viscosityMode.Value;
+            C.NoOfTimesteps = NoOfTimesteps;
+            C.dtMax = dt;
+            C.dtMin = dt;
+            C.AgglomerationThreshold = agglomerationThreshold;
+            C.NavierSlipFormulation = navierSlipFormulation;
+
+            var chk = Tst.CheckExactSolution();
+            var coeff = Tst.Coefficients;
             Console.WriteLine($"Level-set handling: {C.Timestepper_LevelSetHandling}");
+            Console.WriteLine($"Navier-slip formulation: {C.NavierSlipFormulation}");
+            Console.WriteLine($"Viscosity mode: {C.AdvancedDiscretizationOptions.ViscosityMode}; exact solution: {Tst.Variant} (matches viscosity mode {Tst.ViscosityMode}); "
+                + $"A1 = {coeff.A1:R}, B1 = {coeff.B1:R}, A2 = {coeff.A2:R}, B2 = {coeff.B2:R}; residuals of the exact solution: {chk}");
             var newton = new NewtonIterationMonitor();
             C.NonLinearSolver.CustomIterationCallback += newton.Callback;
 
-            double slipLength = C.PhysicalParameters.mu_A / C.PhysicalParameters.betaS_A;
-            double R = 1 + 0.25 * Math.Sqrt(2); // interface radius, see SmallCircleNavierSlip
-            // fluid: u_theta(r) = A1*r + B1/r, solid velocity 0 (see FSTaylorCouetteNavierSlip.ExactSol.vA)
-            double A1 = 0.678809192607663, B1 = -0.715236770430651;
-            double exactSlip = A1 * R + B1 / R;
-            double exactShearRate = -2 * B1 / (R * R); // e_theta . (grad u + grad u^T) . e_r
-            double[] phiProbe = new[] { 0.3, 1.1, 2.0, 3.5, 5.0 };
+            double R = Tst.InterfaceRadius;
+            double exactSlip = Tst.ExactSlipVelocity; // the solid is at rest
+            double exactShearRate = Tst.ExactShearRate; // e_theta . (grad u + grad u^T) . e_r
+
+            // probe points on the interface: the 5 points of "Run D" and NoOfProbePoints uniformly distributed points
+            double[] phiProbeD = new[] { 0.3, 1.1, 2.0, 3.5, 5.0 };
+            double[] phiProbeU = NoOfProbePoints.ForLoop(k => (k + 0.5) * 2 * Math.PI / NoOfProbePoints);
+
+            string name = $"FSTC-NavierSlip(p={p},h={h},exact={Tst.Variant},visc={C.AdvancedDiscretizationOptions.ViscosityMode},LS={C.Timestepper_LevelSetHandling},l={slipLength},R={R:G6},agg={agglomerationThreshold},steps={NoOfTimesteps},dt={dt}"
+                + (C.NavierSlipFormulation != NavierSlipFormulation.ResidualPenalty ? $",form={C.NavierSlipFormulation}" : "");
 
             using(var solver = new ZLS()) {
                 solver.Init(C);
@@ -97,25 +228,60 @@ namespace ZwoLevelSetSolver.Tests {
                     Console.WriteLine($"solver failed: {e.GetType().Name}: {e.Message}");
                 }
 
-                // the interface normal and tangent vary along the interface: evaluate point by point
-                var results = new List<PlanarCouetteRunResult>();
-                foreach(double phi in phiProbe) {
-                    double[] er = new[] { Math.Cos(phi), Math.Sin(phi) };
-                    double[] et = new[] { -Math.Sin(phi), Math.Cos(phi) };
-                    double[] n = new[] { -er[0], -er[1] }; // fluid (outside) -> solid (inside)
-                    var Rk = PlanarCouetteDiagnostics.Evaluate(solver, C, newton, $"FluidSolidTaylorCouetteNavierSlip(p={p},h={h},phi={phi}" + (fixedInterface ? ",fixedInterface" : "") + ")", p, h,
+                PlanarCouetteRunResult Eval(double[] phiProbe, string tag) {
+                    // the interface normal and tangent vary along the interface
+                    double[][] er = phiProbe.Select(phi => new[] { Math.Cos(phi), Math.Sin(phi) }).ToArray();
+                    double[][] et = phiProbe.Select(phi => new[] { -Math.Sin(phi), Math.Cos(phi) }).ToArray();
+                    double[][] n = er.Select(e => new[] { -e[0], -e[1] }).ToArray(); // fluid (outside) -> solid (inside)
+                    double[][] X = er.Select(e => new[] { R * e[0], R * e[1] }).ToArray();
+                    var Rk = PlanarCouetteDiagnostics.Evaluate(solver, C, newton, name + "," + tag + ")", p, h,
                         slipLength, double.NaN, C.dtMax, C.NoOfTimesteps, C.Material.Density,
-                        exactSlip, exactShearRate, et, n, new[] { new[] { R * er[0], R * er[1] } }, Tst.GetPress);
+                        exactSlip, exactShearRate, et, n, X, Tst.GetPress);
                     if(solverFailure != null)
                         Rk.SolverSuccess = false;
-                    results.Add(Rk);
+                    return Rk;
                 }
-                PlanarCouetteDiagnostics.Print(results[0]);
-                foreach(var Rk in results.Skip(1))
-                    Console.WriteLine(Rk.ToRow());
+
+                var resD = Eval(phiProbeD, "5pt");
+                var resU = Eval(phiProbeU, NoOfProbePoints + "pt");
+                PlanarCouetteDiagnostics.Print(resD);
+                PlanarCouetteDiagnostics.Print(resU);
+
+                // cell agglomeration (source cell -> target cell, by cell centers), for fluid and solid
+                {
+                    var LsTrk = solver.LsTrk;
+                    int order = LsTrk.GetCachedOrders().Count > 0 ? LsTrk.GetCachedOrders().Max() : 1;
+                    var Agg = LsTrk.GetAgglomerator(LsTrk.SpeciesIdS.ToArray(), order, C.AgglomerationThreshold);
+                    string Ctr(int j) {
+                        var X = solver.GridData.iLogicalCells.GetCenter(j);
+                        return "(" + string.Join(",", ((double[])X).Select(x => x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))) + ")";
+                    }
+                    foreach(string spc in new[] { "A", "C" }) {
+                        var pairs = Agg.GetAgglomerator(LsTrk.GetSpeciesId(spc)).AggInfo.AgglomerationPairs;
+                        Console.WriteLine($"AGGLOMERATION | {name}) | species {spc} | {pairs.Length} pairs | "
+                            + string.Join(" ", pairs.OrderBy(pr => pr.jCellSource).Select(pr => Ctr(pr.jCellSource) + "->" + Ctr(pr.jCellTarget))));
+                    }
+                }
+
+                // solid velocity (exact: 0) and displacement of the fluid-solid interface (exact: 0), relevant if the level sets are evolved:
+                // level set 1 is - (r^2 - R^2) initially, i.e. a radial displacement delta of the interface gives Phi(R) = 2 R delta, to first order
+                {
+                    int D = solver.GridData.SpatialDimension;
+                    double solidVel = Math.Sqrt(D.ForLoop(d => PlanarCouetteDiagnostics.SpeciesL2Norm(solver, BoSSS.Solution.NSECommon.VariableNames.VelocityVector(D)[d], "C").Pow2()).Sum());
+                    var Phi2 = (BoSSS.Foundation.DGField)solver.LsTrk.LevelSets[1];
+                    double[] delta = phiProbeU.Select(delegate (double phi) {
+                        PlanarCouetteDiagnostics.ProbeValueAndGradient(Phi2, new[] { R * Math.Cos(phi), R * Math.Sin(phi) }, out double val, out _);
+                        return val / (2 * R);
+                    }).ToArray();
+                    Console.WriteLine("INTERFACE-DIAG | name | L2 norm of the solid velocity | interface displacement: mean | rms | max abs");
+                    Console.WriteLine(string.Join(" | ", "INTERFACE-DIAG", name + ")", solidVel.ToString("0.000E+00"), delta.Average().ToString("0.000E+00"),
+                        Math.Sqrt(delta.Average(x => x * x)).ToString("0.000E+00"), delta.Max(x => Math.Abs(x)).ToString("0.000E+00")));
+                }
 
                 if(solverFailure != null)
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(solverFailure).Throw();
+
+                return resU;
             }
         }
 

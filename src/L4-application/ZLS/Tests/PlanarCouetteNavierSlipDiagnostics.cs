@@ -82,6 +82,18 @@ namespace ZwoLevelSetSolver.Tests {
         public double ShearRateComputed;
         /// <summary> max. abs. Navier-slip residual t.(u_A + l (grad u_A + grad u_A^T) n - u_C) over the probe points </summary>
         public double NavierResidualMax;
+        /// <summary> root mean square, over the probe points, of the deviation of t.(u_A - u_C) from <see cref="SlipExact"/> </summary>
+        public double SlipRmsDev;
+        /// <summary> root mean square of the Navier-slip residual over the probe points </summary>
+        public double NavierResidualRms;
+        /// <summary> mean of the Navier-slip residual (with sign) over the probe points </summary>
+        public double NavierResidualMean;
+        /// <summary> number of probe points on the interface </summary>
+        public int NoOfProbePoints;
+        /// <summary> mean, over the probe points, of the length scale h_C (see <see cref="hC_min"/>) of the cell which contains the probe point </summary>
+        public double hC_MeanAtProbePoints;
+        /// <summary> residual norm before the first Newton iteration, per time step </summary>
+        public double[] NewtonInitialResidual;
 
         public int[] NewtonIterations;
         public double[] NewtonFinalResidual;
@@ -96,7 +108,8 @@ namespace ZwoLevelSetSolver.Tests {
         public static string Header =>
             "PLANAR-RESULT | name | p | h | #cells | h_cell | hC_min..hC_max | l | l/h_cell | theta[deg] | dt | #steps | "
             + "L2 VelX | L2 VelY | L2 P raw | L2 P mean-free(global) | L2 P mean-free(per species) | mean(p_h-p) A | mean(p_h-p) C | L2 DisX | L2 DisY | "
-            + "slip computed | slip exact | max|slip dev| | shear rate computed | shear rate exact | max|Navier residual| | Newton its (max/last) | final res. (max) | success";
+            + "slip computed | slip exact | max|slip dev| | shear rate computed | shear rate exact | max|Navier residual| | Newton its (max/last) | final res. (max) | success | "
+            + "#probe points | rms slip dev | rms Navier residual | mean Navier residual | initial res. of last step | mean h_C at probe points";
 
         /// <summary> one line, '|'-separated, for grepping from the console output </summary>
         public string ToRow() {
@@ -108,7 +121,10 @@ namespace ZwoLevelSetSolver.Tests {
                 E(SlipComputed), E(SlipExact), E(SlipMaxDev), E(ShearRateComputed), E(ShearRateExact), E(NavierResidualMax),
                 (NewtonIterations.Length > 0 ? NewtonIterations.Max() : -1) + "/" + (NewtonIterations.Length > 0 ? NewtonIterations.Last() : -1),
                 E(NewtonFinalResidual.Length > 0 ? NewtonFinalResidual.Max() : double.NaN),
-                SolverSuccess.ToString()
+                SolverSuccess.ToString(),
+                NoOfProbePoints.ToString(), E(SlipRmsDev), E(NavierResidualRms), E(NavierResidualMean),
+                E(NewtonInitialResidual != null && NewtonInitialResidual.Length > 0 ? NewtonInitialResidual.Last() : double.NaN),
+                F(hC_MeanAtProbePoints)
             });
         }
     }
@@ -121,7 +137,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// <summary>
         /// Evaluates a DG field and its gradient at a single point (global coordinates); serial runs only.
         /// </summary>
-        static void ProbeValueAndGradient(DGField f, double[] X, out double val, out double[] grad) {
+        public static void ProbeValueAndGradient(DGField f, double[] X, out double val, out double[] grad) {
             var gd = f.GridDat;
             int D = X.Length;
             gd.LocatePoint(X, out long GlobalID, out long globalIndex, out bool inside, out bool onThisProcess);
@@ -150,6 +166,21 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
+        /// L2 norm of the part of the XDG field <paramref name="fieldName"/> (a field of the solution vector) which belongs to species <paramref name="species"/>.
+        /// </summary>
+        public static double SpeciesL2Norm(ZLS solver, string fieldName, string species) {
+            var LsTrk = solver.LsTrk;
+            int order = LsTrk.GetCachedOrders().Count > 0 ? LsTrk.GetCachedOrders().Max() : 1;
+            var SchemeHelper = LsTrk.GetXDGSpaceMetrics(LsTrk.SpeciesIdS.ToArray(), order, 1).XQuadSchemeHelper;
+            var rule = SchemeHelper.GetVolumeQuadScheme(LsTrk.GetSpeciesId(species)).Compile(solver.GridData, order);
+
+            XDGField field = (XDGField)solver.CurrentStateVector.Mapping.Single(f => f.Identification == fieldName);
+            Func<double[], double, double> zero = (X, t) => 0.0;
+            double sq = field.GetSpeciesShadowField(species).LxError(zero.Vectorize(0.0), (X, a, b) => (a - b).Pow2(), rule);
+            return Math.Sqrt(Math.Max(sq, 0.0));
+        }
+
+        /// <summary>
         /// Computes all quantities of <see cref="PlanarCouetteRunResult"/> for a finished run.
         /// </summary>
         /// <param name="tangent">interface tangent t</param>
@@ -160,12 +191,33 @@ namespace ZwoLevelSetSolver.Tests {
             string name, int p, int h, double slipLength, double thetaDeg, double dt, int NoOfTimesteps, double BeamDensity,
             double exactSlip, double exactShearRate, double[] tangent, double[] normalFluidToSolid, double[][] interfacePoints,
             Func<string, Func<double[], double, double>> exactPressure) {
+            return Evaluate(solver, C, newton, name, p, h, slipLength, thetaDeg, dt, NoOfTimesteps, BeamDensity,
+                exactSlip, exactShearRate, interfacePoints.Select(X => tangent).ToArray(), interfacePoints.Select(X => normalFluidToSolid).ToArray(), interfacePoints,
+                exactPressure);
+        }
+
+        /// <summary>
+        /// Computes all quantities of <see cref="PlanarCouetteRunResult"/> for a finished run; variant for curved interfaces,
+        /// where tangent and normal are given per probe point.
+        /// </summary>
+        /// <param name="tangents">interface tangent t, for each probe point</param>
+        /// <param name="normalsFluidToSolid">interface normal n, pointing from the fluid (A) into the solid (C), for each probe point</param>
+        /// <param name="interfacePoints">probe points on the interface</param>
+        /// <param name="exactPressure">exact pressure, per species</param>
+        public static PlanarCouetteRunResult Evaluate(ZLS solver, ZLS_Control C, NewtonIterationMonitor newton,
+            string name, int p, int h, double slipLength, double thetaDeg, double dt, int NoOfTimesteps, double BeamDensity,
+            double exactSlip, double exactShearRate, double[][] tangents, double[][] normalsFluidToSolid, double[][] interfacePoints,
+            Func<string, Func<double[], double, double>> exactPressure) {
+            if(tangents.Length != interfacePoints.Length || normalsFluidToSolid.Length != interfacePoints.Length)
+                throw new ArgumentException("expecting one tangent and one normal per probe point");
 
             int D = solver.GridData.SpatialDimension;
             var R = new PlanarCouetteRunResult() {
                 Name = name, p = p, h = h, SlipLength = slipLength, ThetaDeg = thetaDeg, Dt = dt, NoOfTimesteps = NoOfTimesteps, BeamDensity = BeamDensity,
                 SlipExact = exactSlip, ShearRateExact = exactShearRate,
                 NewtonIterations = newton.Iterations.ToArray(), NewtonFinalResidual = newton.FinalResidual.ToArray(),
+                NewtonInitialResidual = newton.InitialResidual.ToArray(),
+                NoOfProbePoints = interfacePoints.Length,
                 SolverSuccess = solver.LastSolverSuccess
             };
 
@@ -195,6 +247,16 @@ namespace ZwoLevelSetSolver.Tests {
                 }
                 R.hC_min = hmin;
                 R.hC_max = hmax;
+
+                // interface-weighted mean (for uniformly distributed probe points)
+                double hSum = 0;
+                foreach(double[] X in interfacePoints) {
+                    solver.GridData.LocatePoint(X, out long GlobalID, out long globalIndex, out bool inside, out bool onThisProcess);
+                    if(!inside)
+                        throw new ArgumentException("probe point outside of grid");
+                    hSum += clsC[(int)(globalIndex - solver.GridData.CellPartitioning.i0)];
+                }
+                R.hC_MeanAtProbePoints = interfacePoints.Length > 0 ? hSum / interfacePoints.Length : double.NaN;
             }
 
             // L2 errors
@@ -236,6 +298,9 @@ namespace ZwoLevelSetSolver.Tests {
                 R.SlipMaxDev = double.NaN;
                 R.ShearRateComputed = double.NaN;
                 R.NavierResidualMax = double.NaN;
+                R.SlipRmsDev = double.NaN;
+                R.NavierResidualRms = double.NaN;
+                R.NavierResidualMean = double.NaN;
             } else {
                 var velA = new DGField[D];
                 var velC = new DGField[D];
@@ -248,7 +313,10 @@ namespace ZwoLevelSetSolver.Tests {
                 var slips = new List<double>();
                 var shearRates = new List<double>();
                 var residuals = new List<double>();
-                foreach(double[] X in interfacePoints) {
+                for(int iPt = 0; iPt < interfacePoints.Length; iPt++) {
+                    double[] X = interfacePoints[iPt];
+                    double[] tangent = tangents[iPt];
+                    double[] normalFluidToSolid = normalsFluidToSolid[iPt];
                     double[] uA = new double[D], uC = new double[D];
                     double[,] gradUA = new double[D, D]; // gradUA[i,j] = d u_i / d x_j
                     for(int i = 0; i < D; i++) {
@@ -277,6 +345,9 @@ namespace ZwoLevelSetSolver.Tests {
                 R.SlipMaxDev = slips.Max(s => Math.Abs(s - exactSlip));
                 R.ShearRateComputed = shearRates.Average();
                 R.NavierResidualMax = residuals.Max(r => Math.Abs(r));
+                R.SlipRmsDev = Math.Sqrt(slips.Average(s => (s - exactSlip).Pow2()));
+                R.NavierResidualRms = Math.Sqrt(residuals.Average(r => r.Pow2()));
+                R.NavierResidualMean = residuals.Average();
             }
 
             return R;
@@ -291,6 +362,10 @@ namespace ZwoLevelSetSolver.Tests {
             Console.WriteLine($"{R.Name}: pressure L2 error raw {R.PressureRaw:E6}, mean-free (global) {R.L2("Pressure"):E6}, mean-free (per species) {R.PressureMeanFreePerSpecies:E6}, mean(p_h - p) A {R.PressureMeanA:E6}, C {R.PressureMeanC:E6}");
             Console.WriteLine($"{R.Name}: slip velocity computed {R.SlipComputed:E10} exact {R.SlipExact:E10} (max dev {R.SlipMaxDev:E3}); shear rate computed {R.ShearRateComputed:E10} exact {R.ShearRateExact:E10}; max |Navier residual| {R.NavierResidualMax:E3}");
             Console.WriteLine($"{R.Name}: Newton iterations per time step: {string.Join(",", R.NewtonIterations)}; final residual norms: {string.Join(",", R.NewtonFinalResidual.Select(r => r.ToString("E2", CultureInfo.InvariantCulture)))}");
+            if(R.NewtonInitialResidual != null)
+                Console.WriteLine($"{R.Name}: residual norms at the start of each time step: {string.Join(",", R.NewtonInitialResidual.Select(r => r.ToString("E2", CultureInfo.InvariantCulture)))}");
+            if(R.NoOfProbePoints > 0)
+                Console.WriteLine($"{R.Name}: {R.NoOfProbePoints} probe points on the interface: rms slip deviation {R.SlipRmsDev:E3}, Navier residual rms {R.NavierResidualRms:E3}, mean {R.NavierResidualMean:E3}; mean h_C at the probe points {R.hC_MeanAtProbePoints:E4}");
             Console.WriteLine(PlanarCouetteRunResult.Header);
             Console.WriteLine(R.ToRow());
         }

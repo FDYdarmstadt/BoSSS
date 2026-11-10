@@ -122,8 +122,34 @@ namespace ZwoLevelSetSolver.Tests {
             RunOnce(2, h, NoOfTimesteps, 0.1, 1e8, slipLength: slipLength, assertErrors: false, zeroInitial: true);
         }
 
+        /// <summary>
+        /// <see cref="PlanarCouetteNavierSlip_P2"/> with the Nitsche-type discretization of the Navier-slip condition,
+        /// <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
+        /// </summary>
+        [Test]
+        public static void PlanarCouetteNavierSlip_NitscheRobin_P2() {
+            RunOnce(2, 3, 20, 0.1, 1.0, formulation: NavierSlipFormulation.NitscheRobin);
+        }
+
+        /// <summary>
+        /// <see cref="PlanarCouetteNavierSlip_SlipLengthSweep_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
+        /// </summary>
+        [Test]
+        public static void PlanarCouetteNavierSlip_SlipLengthSweep_NitscheRobin_P2([Values(0.05, 0.5, 5.0, 50.0)] double slipLength, [Values(2, 3, 4, 8)] int h, [Values(1e8, 1.0)] double dt) {
+            RunOnce(2, h, 1, 0.1, dt, slipLength: slipLength, assertErrors: false, formulation: NavierSlipFormulation.NitscheRobin);
+        }
+
+        /// <summary>
+        /// <see cref="PlanarCouetteNavierSlip_ZeroInitial_HugeDt_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
+        /// </summary>
+        [Test]
+        public static void PlanarCouetteNavierSlip_ZeroInitial_HugeDt_NitscheRobin_P2([Values(0.5, 50.0)] double slipLength, [Values(3, 8)] int h, [Values(1, 3)] int NoOfTimesteps) {
+            RunOnce(2, h, NoOfTimesteps, 0.1, 1e8, slipLength: slipLength, assertErrors: false, zeroInitial: true, formulation: NavierSlipFormulation.NitscheRobin);
+        }
+
         public static PlanarCouetteRunResult RunOnce(int p, int h, int NoOfTimesteps, double BeamDensity, double dt,
-            bool noSolid = false, bool noFluid = false, double? slipLength = null, bool assertErrors = true, bool zeroInitial = false) {
+            bool noSolid = false, bool noFluid = false, double? slipLength = null, bool assertErrors = true, bool zeroInitial = false,
+            NavierSlipFormulation formulation = NavierSlipFormulation.ResidualPenalty) {
             BoSSS.Solution.Application.DeleteOldPlotFiles();
 
             var tst = new PlanarCouetteNavierSlip();
@@ -132,6 +158,7 @@ namespace ZwoLevelSetSolver.Tests {
             if(slipLength.HasValue)
                 tst.slipLength = slipLength.Value;
             var C = ZwoLevelSetSolver.Tests.FSTC.PlanarCouetteNavierSlip(tst, p, h, BeamDensity, NoOfTimesteps, dt);
+            C.NavierSlipFormulation = formulation;
             if(zeroInitial) {
                 foreach(var spc in new[] { "A", "B", "C" }) {
                     for(int dd = 0; dd < tst.SpatialDimension; dd++) {
@@ -144,7 +171,8 @@ namespace ZwoLevelSetSolver.Tests {
             C.NonLinearSolver.CustomIterationCallback += newton.Callback;
 
             string name = $"PlanarCouetteNavierSlip(p={p},h={h},steps={NoOfTimesteps},rhoC={BeamDensity},dt={dt},l={tst.slipLength}"
-                + (noSolid ? ",noSolid" : "") + (noFluid ? ",noFluid" : "") + (zeroInitial ? ",zeroInitial" : "") + ")";
+                + (noSolid ? ",noSolid" : "") + (noFluid ? ",noFluid" : "") + (zeroInitial ? ",zeroInitial" : "")
+                + (formulation != NavierSlipFormulation.ResidualPenalty ? $",form={formulation}" : "") + ")";
             Console.WriteLine($"{name}: exact solution a = {tst.a:R}, b = {tst.b:R}, c = {tst.c:R}, d = {tst.d:R}");
 
             using(var solver = new ZLS()) {
