@@ -70,12 +70,17 @@ namespace ZwoLevelSetSolver.Tests {
         /// crossing point on the left/right walls (y=+-2*tan(theta)=+-1.2) lands exactly on a
         /// grid node, so no boundary cell is cut by the interface.
         /// (Only valid at h=3.)
+        /// The exact (affine) solution is in the discrete space, so the errors are at round-off level (1e-16 to 1e-13, 2026-11);
+        /// gate as in <see cref="PlanarCouetteNavierSlipTests.PlanarCouetteNavierSlip_P2"/>.
         /// </summary>
         [Test]
         public static void PlanarCouetteNavierSlipTilted_NoCutBoundaryCell_P2() {
             var (names, errors) = RunOnce(2, 3, 10, 0.1, 1.0, theta: Math.Atan(0.6));
             for(int i = 0; i < errors.Length; i++) {
                 Console.WriteLine($"{names[i],-14}: {errors[i]:E6}");
+            }
+            for(int i = 0; i < errors.Length; i++) {
+                Assert.Less(errors[i], 1e-3, $"L2 error of '{names[i]}' is much larger than expected for an exactly-representable affine solution.");
             }
         }
 
