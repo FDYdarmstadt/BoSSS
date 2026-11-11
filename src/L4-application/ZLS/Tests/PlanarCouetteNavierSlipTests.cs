@@ -32,7 +32,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// Running just 1-2 timesteps isolates the *one-step* drift away from that state, without
         /// 20 steps of accumulated error muddying the picture.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_OneStep_P2() {
             RunOnce(2, 3, 1, 0.1, 1.0);
         }
@@ -41,7 +41,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// Same one-step diagnostic, but with the solid's density made negligible to remove
         /// elastodynamic inertia entirely.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_OneStep_MasslessSolid_P2() {
             RunOnce(2, 3, 1, 1e-6, 1.0);
         }
@@ -51,12 +51,12 @@ namespace ZwoLevelSetSolver.Tests {
         /// negligible relative to the static/spatial terms, so a single Newton solve effectively
         /// solves the *steady* residual directly, bypassing time-integration almost entirely.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_OneStep_HugeDt_P2() {
             RunOnce(2, 3, 1, 0.1, 1e8);
         }
 
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_OneStep_Dt10_P2() {
             RunOnce(2, 3, 1, 0.1, 10.0);
         }
@@ -67,7 +67,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// bottom, matching the same linear profile. No interface/Navier-slip term is active
         /// (species C has zero measure) -- isolates the bulk fluid equations and boundary conditions.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_OneStep_NoSolid_P2() {
             RunOnce(2, 3, 1, 0.1, 1.0, noSolid: true);
         }
@@ -78,7 +78,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// Dirichlet displacement BCs top and bottom, matching the same linear profile w(y).
         /// Tests the solid's own bulk equations in isolation.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_OneStep_NoFluid_P2() {
             RunOnce(2, 3, 1, 0.1, 1.0, noFluid: true);
         }
@@ -86,7 +86,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// <summary>
         /// 10 timesteps, initial value = exact solution.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_10Steps_P2() {
             RunOnce(2, 3, 10, 0.1, 1.0);
         }
@@ -98,7 +98,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// No pass/fail gate on the errors -- the results are reported (console output, line 'PLANAR-RESULT').
         /// If the formulation tended to no-slip under refinement, the computed slip velocity would tend to 0.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_SlipLengthSweep_P2([Values(0.05, 0.5, 5.0, 50.0)] double slipLength, [Values(2, 3, 4, 8)] int h, [Values(1e8, 1.0)] double dt) {
             RunOnce(2, h, 1, 0.1, dt, slipLength: slipLength, assertErrors: false);
         }
@@ -106,7 +106,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// <summary>
         /// p = 3 case of <see cref="PlanarCouetteNavierSlip_SlipLengthSweep_P2"/>.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_SlipLengthSweep_P3() {
             RunOnce(3, 3, 1, 0.1, 1e8, slipLength: 0.5, assertErrors: false);
         }
@@ -117,7 +117,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// After one step, the solution still differs from the steady one by the time-derivative term, O(1/dt);
         /// this remainder is reduced by further steps.
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_ZeroInitial_HugeDt_P2([Values(0.5, 50.0)] double slipLength, [Values(3, 8)] int h, [Values(1, 3)] int NoOfTimesteps) {
             RunOnce(2, h, NoOfTimesteps, 0.1, 1e8, slipLength: slipLength, assertErrors: false, zeroInitial: true);
         }
@@ -134,7 +134,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// <summary>
         /// <see cref="PlanarCouetteNavierSlip_SlipLengthSweep_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_SlipLengthSweep_NitscheRobin_P2([Values(0.05, 0.5, 5.0, 50.0)] double slipLength, [Values(2, 3, 4, 8)] int h, [Values(1e8, 1.0)] double dt) {
             RunOnce(2, h, 1, 0.1, dt, slipLength: slipLength, assertErrors: false, formulation: NavierSlipFormulation.NitscheRobin);
         }
@@ -142,7 +142,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// <summary>
         /// <see cref="PlanarCouetteNavierSlip_ZeroInitial_HugeDt_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
         /// </summary>
-        [Test]
+        //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_ZeroInitial_HugeDt_NitscheRobin_P2([Values(0.5, 50.0)] double slipLength, [Values(3, 8)] int h, [Values(1, 3)] int NoOfTimesteps) {
             RunOnce(2, h, NoOfTimesteps, 0.1, 1e8, slipLength: slipLength, assertErrors: false, zeroInitial: true, formulation: NavierSlipFormulation.NitscheRobin);
         }
