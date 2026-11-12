@@ -472,6 +472,64 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
+        /// Steady-state variant of <see cref="SmallCircle"/> (fluid-solid Taylor-Couette flow, no slip):
+        /// the steady state is computed in a single step (<see cref="AppControl._TimesteppingMode.Steady"/>),
+        /// starting from zero velocity, pressure and displacement, instead of 20 time steps which start from the exact solution.
+        ///
+        /// In steady mode, the incompressibility constraint of the solid is used in displacement form
+        /// (<see cref="SolidIncompressibility.Displacement"/>, selected by the default <see cref="SolidIncompressibility.Auto"/>):
+        /// with the rate form, div(u) = 0, the steady problem is singular
+        /// (displacement and pressure of the solid are not determined, see <see cref="SolidIncompressibility.Velocity"/>).
+        /// The level sets are not evolved; in the exact solution the fluid-solid interface does not move.
+        /// </summary>
+        public static ZLS_Control SmallCircleSteady(IZLSTest tst, int p = 2, int h = 3) {
+            ZLS_Control C = SmallCircle(tst, p, h);
+            SteadyFromZero(C, tst.SpatialDimension);
+            return C;
+        }
+
+        /// <summary>
+        /// Steady-state variant of <see cref="SmallCircleNavierSlip"/> (fluid-solid Taylor-Couette flow with Navier slip at the
+        /// curved fluid-solid interface): a single step in steady mode, starting from zero velocity, pressure and displacement;
+        /// see <see cref="SmallCircleSteady"/>.
+        /// The discretization of the Navier-slip condition is the default of <see cref="ZLS_Control.NavierSlipFormulation"/>.
+        /// </summary>
+        public static ZLS_Control SmallCircleNavierSlipSteady(FSTaylorCouetteNavierSlip tst, int p = 2, int h = 3) {
+            ZLS_Control C = SmallCircleNavierSlip(tst, p, h);
+            SteadyFromZero(C, tst.SpatialDimension);
+            return C;
+        }
+
+        /// <summary>
+        /// Turns a control object for a time-dependent computation which starts from the exact solution into
+        /// one for a steady-state computation (<see cref="AppControl._TimesteppingMode.Steady"/>) which starts from zero.
+        /// </summary>
+        static void SteadyFromZero(ZLS_Control C, int D) {
+            // one implicit Euler step with 1/dt = 0, level sets fixed;
+            // with the default SolidIncompressibility.Auto, this selects the displacement form of the incompressibility constraint of the solid
+            C.TimesteppingMode = AppControl._TimesteppingMode.Steady;
+            if(C.EffectiveSolidIncompressibility != SolidIncompressibility.Displacement)
+                throw new ApplicationException("expecting the displacement form of the incompressibility constraint of the solid for a steady-state computation");
+
+            // A single nonlinear solve which starts far from the solution: the residual of the zero state is large
+            // (1e3 to 1e5, growing under mesh refinement), and the criterion of the Newton solver is relative to it,
+            // residual <= criterion * (initial residual + 1).
+            // The round-off level of the residual is about 1e-15 times the initial one, so 1e-13 can be reached.
+            // 'As accurate as possible' (criterion 0) is not used here: it accepts a reduction by 1e-6 as soon as the
+            // iteration stalls, which happened for p = 3 on the 64x64 mesh (temporary stall of the dogleg method at a residual of 1e-2).
+            C.NonLinearSolver.ConvergenceCriterion = 1e-13;
+
+            // initial value (i.e. initial guess of the Newton solver): zero
+            foreach(var spc in new[] { "A", "B", "C" }) {
+                for(int d = 0; d < D; d++) {
+                    C.InitialValues_Evaluators[BoSSS.Solution.NSECommon.VariableNames.Velocity_d(d) + "#" + spc] = X => 0.0;
+                    C.InitialValues_Evaluators[VariableNames.DisplacementComponent(d) + "#" + spc] = X => 0.0;
+                }
+                C.InitialValues_Evaluators[BoSSS.Solution.NSECommon.VariableNames.Pressure + "#" + spc] = X => 0.0;
+            }
+        }
+
+        /// <summary>
         /// Control file for <see cref="FSTaylorCouetteNavierSlip"/>: fluid-solid Taylor-Couette flow with Navier slip
         /// at the curved fluid-solid interface.
         /// Physical parameters, slip length, interface radius, boundary values, exact solution/initial values

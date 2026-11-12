@@ -56,6 +56,42 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
+        /// Steady state of the fluid-solid Taylor-Couette flow with Navier slip in a single step, see <see cref="Steady(int)"/>
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_Steady_P1() {
+            Steady(1);
+        }
+
+        /// <summary>
+        /// see <see cref="FluidSolidTaylorCouetteNavierSlip_Steady_P1"/>
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_Steady_P2() {
+            Steady(2);
+        }
+
+        /// <summary>
+        /// see <see cref="FluidSolidTaylorCouetteNavierSlip_Steady_P1"/>
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_Steady_P3() {
+            Steady(3);
+        }
+
+        /// <summary>
+        /// Diagnostic: steady state in a single step (<see cref="FSTC.SmallCircleNavierSlipSteady"/>, zero initial values),
+        /// one mesh level per case, for both discretizations of the Navier-slip condition; no pass/fail gate;
+        /// reports the L2 errors and the interface slip velocity (console output, lines 'PLANAR-RESULT').
+        /// See .agent/miao/zls-steady-state/FINDINGS.md, section 8.
+        /// </summary>
+        //[Test] // diagnostic, reporting only (no gate); the gated tests are FluidSolidTaylorCouetteNavierSlip_Steady_P1..P3
+        public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_Steady([Values(3, 4, 5, 6, 7)] int h, [Values(1, 2, 3)] int p, [Values(false, true)] bool nitscheRobin) {
+            ErrorReport(h, true, p: p, steady: true,
+                navierSlipFormulation: nitscheRobin ? NavierSlipFormulation.NitscheRobin : NavierSlipFormulation.ResidualPenalty);
+        }
+
+        /// <summary>
         /// Checks (pure arithmetic, no simulation) that the exact solutions of <see cref="FSTaylorCouetteNavierSlip"/> fulfill their defining conditions:
         /// outer velocity, zero displacement at the inner radius, Navier-slip condition, pressure, and the traction balance
         /// which corresponds to the respective <see cref="FSTaylorCouetteNavierSlip.TractionVariant"/> (and not the other one);
@@ -186,23 +222,30 @@ namespace ZwoLevelSetSolver.Tests {
         /// <param name="exactSolution">traction balance of the exact solution, which is also used for the boundary and initial values</param>
         /// <param name="viscosityMode">viscosity mode of the fluid; if null, the one which matches <paramref name="exactSolution"/></param>
         /// <param name="NoOfProbePoints">number of uniformly distributed probe points on the interface, in addition to the 5 points used in "Run D"</param>
+        /// <param name="steady">
+        /// if true, the steady state is computed in a single step from zero initial values (<see cref="FSTC.SmallCircleNavierSlipSteady"/>),
+        /// and <paramref name="NoOfTimesteps"/>, <paramref name="dt"/> and <paramref name="fixedInterface"/> are ignored (the interface is fixed);
+        /// otherwise time stepping from the exact solution (<see cref="FSTC.SmallCircleNavierSlip"/>)
+        /// </param>
         static PlanarCouetteRunResult ErrorReport(int h, bool fixedInterface,
             FSTaylorCouetteNavierSlip.TractionVariant exactSolution = FSTaylorCouetteNavierSlip.TractionVariant.Symmetric, ViscosityMode? viscosityMode = null,
             int p = 2, double slipLength = 0.5, double interfaceRadius = double.NaN,
             int NoOfTimesteps = 20, double dt = 1.0, double agglomerationThreshold = 0.2, int NoOfProbePoints = 360,
-            NavierSlipFormulation navierSlipFormulation = NavierSlipFormulation.ResidualPenalty) {
+            NavierSlipFormulation navierSlipFormulation = NavierSlipFormulation.ResidualPenalty, bool steady = false) {
 
             var Tst = new FSTaylorCouetteNavierSlip(exactSolution, slipLength, interfaceRadius);
             BoSSS.Solution.Application.DeleteOldPlotFiles();
-            var C = ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, h);
+            var C = steady ? ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlipSteady(Tst, p, h) : ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, h);
             C.ImmediatePlotPeriod = -1;
-            if(fixedInterface)
+            if(fixedInterface && !steady)
                 C.Timestepper_LevelSetHandling = BoSSS.Solution.XdgTimestepping.LevelSetHandling.None;
             if(viscosityMode != null)
                 C.AdvancedDiscretizationOptions.ViscosityMode = viscosityMode.Value;
-            C.NoOfTimesteps = NoOfTimesteps;
-            C.dtMax = dt;
-            C.dtMin = dt;
+            if(!steady) {
+                C.NoOfTimesteps = NoOfTimesteps;
+                C.dtMax = dt;
+                C.dtMin = dt;
+            }
             C.AgglomerationThreshold = agglomerationThreshold;
             C.NavierSlipFormulation = navierSlipFormulation;
 
@@ -223,7 +266,7 @@ namespace ZwoLevelSetSolver.Tests {
             double[] phiProbeD = new[] { 0.3, 1.1, 2.0, 3.5, 5.0 };
             double[] phiProbeU = NoOfProbePoints.ForLoop(k => (k + 0.5) * 2 * Math.PI / NoOfProbePoints);
 
-            string name = $"FSTC-NavierSlip(p={p},h={h},exact={Tst.Variant},visc={C.AdvancedDiscretizationOptions.ViscosityMode},LS={C.Timestepper_LevelSetHandling},l={slipLength},R={R:G6},agg={agglomerationThreshold},steps={NoOfTimesteps},dt={dt}"
+            string name = $"FSTC-NavierSlip(p={p},h={h},exact={Tst.Variant},visc={C.AdvancedDiscretizationOptions.ViscosityMode},LS={C.Timestepper_LevelSetHandling},l={slipLength},R={R:G6},agg={agglomerationThreshold},steps={C.NoOfTimesteps},dt={(steady ? "steady" : dt.ToString())}"
                 + (C.NavierSlipFormulation != NavierSlipFormulation.ResidualPenalty ? $",form={C.NavierSlipFormulation}" : "");
 
             using(var solver = new ZLS()) {
@@ -346,12 +389,14 @@ namespace ZwoLevelSetSolver.Tests {
             List<ZLS_Control> controlFiles = new List<ZLS_Control>();
             //var cs = new ZLS_Control[4]
 
-            controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, 3));
-            controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, 4));
-            controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, 5));
-            controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, 6));
-            if(p < 2)
-                controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, 7));
+            // Mesh levels (2026-11-12, to reduce the run time; the time stepping on the finest meshes dominated it:
+            // until then h = 3..6, and h = 3..7 for p = 1, i.e. 62, 34 and 77 min for p = 1, 2, 3, Release, serial):
+            // p = 2, 3: h = 3..5; p = 1: h = 4..6, since for p = 1 the coarsest level is pre-asymptotic
+            // (displacement order 0.70 from h = 3 to 4, then 1.50, 1.83).
+            // The steady variant, Steady(p), still uses the finer meshes.
+            int[] hS = p < 2 ? new[] { 4, 5, 6 } : new[] { 3, 4, 5 };
+            foreach(int h in hS)
+                controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlip(Tst, p, h));
 
             foreach(var c in controlFiles) {
                 c.NavierSlipFormulation = NavierSlipFormulation.NitscheRobin;
@@ -378,6 +423,44 @@ namespace ZwoLevelSetSolver.Tests {
                 ("Pressure", p - 0.5, -0.507, 3.0)}
                 );
 
+        }
+
+        /// <summary>
+        /// Steady state of <see cref="FSTC.SmallCircleNavierSlip"/> in a single step (<see cref="FSTC.SmallCircleNavierSlipSteady"/>:
+        /// <see cref="AppControl._TimesteppingMode.Steady"/>, zero initial values, incompressibility constraint of the solid in
+        /// displacement form), convergence against the exact solution with a gate on the slopes;
+        /// same configuration as the time-stepping variant <see cref="Exact(int)"/>, i.e. configuration of the droplet simulations
+        /// (<see cref="ViscosityMode.FullySymmetric"/>) with <see cref="NavierSlipFormulation.NitscheRobin"/>, and the same thresholds.
+        /// </summary>
+        public static void Steady(int p = 2) {
+            var Tst = new FSTaylorCouetteNavierSlip();
+
+            BoSSS.Solution.Application.DeleteOldPlotFiles();
+            List<ZLS_Control> controlFiles = new List<ZLS_Control>();
+
+            int[] hS;
+            switch(p) {
+                case 1: hS = new[] { 3, 4, 5, 6, 7 }; break;
+                default: hS = new[] { 3, 4, 5, 6 }; break;
+            }
+            foreach(int h in hS)
+                controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleNavierSlipSteady(Tst, p, h));
+
+            foreach(var c in controlFiles) {
+                Assert.IsTrue(c.TimesteppingMode == AppControl._TimesteppingMode.Steady);
+                Assert.IsTrue(c.NoOfTimesteps == 1);
+                Assert.IsTrue(c.EffectiveSolidIncompressibility == SolidIncompressibility.Displacement);
+                c.NavierSlipFormulation = NavierSlipFormulation.NitscheRobin;
+                c.ImmediatePlotPeriod = -1;
+            }
+
+            SolverConvergenceTest_Exact(Tst, controlFiles.ToArray(), true, new[] {
+                ("DisplacementX", p + 1 - 0.6, -1.568, 3.0),
+                ("DisplacementY", p + 1 - 0.6, -1.568, 3.0),
+                ("VelocityX", p + 1 - 0.5, -1.04, 3.0),
+                ("VelocityY", p + 1 - 0.5, -1.04, 3.0),
+                ("Pressure", p - 0.5, -0.507, 3.0)}
+                );
         }
 
         private static (string Name, double slope, double Intercept)[] SolverConvergenceTest_Exact(IZLSTest Tst, ZLS_Control[] CS, bool useExactSolution, (string Name, double Slope, double intercept, double interceptTol)[] RegResults) {
@@ -418,7 +501,7 @@ namespace ZwoLevelSetSolver.Tests {
                         solver.Init(C);
                         solver.RunSolverMode();
 
-                        //-------------------Evaluate Error ---------------------------------------- 
+                        //-------------------Evaluate Error ----------------------------------------
                         var evaluator = new ZLSErrorEvaluator<ZLS_Control>(solver);
                         double[] LastErrors = evaluator.ComputeL2Error(Tst.steady ? 0.0 : Tst.dt, C);
                         double[] ErrThresh = Tst.AcceptableL2Error;

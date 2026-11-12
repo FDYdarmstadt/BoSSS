@@ -34,9 +34,79 @@ namespace ZwoLevelSetSolver {
         NitscheRobin = 1
     }
 
+    /// <summary>
+    /// Form of the incompressibility constraint (continuity equation) in the solid,
+    /// see <see cref="SolidPhase.Continuity"/> and <see cref="ZLS_Control.SolidIncompressibility"/>.
+    /// </summary>
+    public enum SolidIncompressibility {
+
+        /// <summary>
+        /// Default: the form which is suitable for the kind of computation, i.e.
+        /// the rate form (<see cref="Velocity"/>) for time-dependent computations and
+        /// the displacement form (<see cref="Displacement"/>) for steady-state computations
+        /// (<see cref="BoSSS.Solution.Control.AppControl._TimesteppingMode.Steady"/>);
+        /// see <see cref="ZLS_Control.EffectiveSolidIncompressibility"/>.
+        /// </summary>
+        Auto = 0,
+
+        /// <summary>
+        /// Rate form, div(u) = 0 for the solid velocity u; the form for time-dependent computations.
+        /// The displacement w is only constrained through its evolution equation, d/dt w = u, i.e. through its history:
+        /// in the steady limit (u = 0) the constraint is void, and the volumetric part of the displacement and the solid pressure are not determined.
+        /// Therefore, a steady state cannot be computed with <see cref="BoSSS.Solution.Control.AppControl._TimesteppingMode.Steady"/>
+        /// (singular system), and the steady state which is reached by time stepping depends on the initial value
+        /// and on the time-integration error of the path to it.
+        /// </summary>
+        Velocity = 1,
+
+        /// <summary>
+        /// Displacement form, div(w) = 0 for the displacement w: the incompressibility constraint of linear elasticity,
+        /// consistent with the linear stress G (grad w + grad w^T) of the solid.
+        /// The steady problem is well-posed, i.e. a steady state can be computed with
+        /// <see cref="BoSSS.Solution.Control.AppControl._TimesteppingMode.Steady"/> (a single nonlinear solve), independent of the initial value.
+        ///
+        /// Intended for steady-state computations only: in a transient computation the solid velocity, (I - grad w)^-1 dw/dt,
+        /// is not solenoidal, which is not compatible with an enclosed incompressible fluid
+        /// (the mismatch is proportional to 1/dt; for time steps of the order of the physical time scales the Newton solver does not converge).
+        /// Not exact for finite strains: there, incompressibility is det(I - grad w) = 1.
+        /// </summary>
+        Displacement = 2
+    }
+
     public class ZLS_Control : XNSE_Control {
         [DataMember]
         public Solid Material = new AllOne();
+
+        /// <summary>
+        /// Form of the incompressibility constraint in the solid; default: <see cref="SolidIncompressibility.Auto"/>,
+        /// i.e. rate form for time-dependent and displacement form for steady-state computations.
+        /// </summary>
+        [DataMember]
+        public SolidIncompressibility SolidIncompressibility = SolidIncompressibility.Auto;
+
+        /// <summary>
+        /// The form of the incompressibility constraint in the solid which is actually used:
+        /// <see cref="SolidIncompressibility"/>, where <see cref="SolidIncompressibility.Auto"/> is resolved as
+        /// <see cref="SolidIncompressibility.Displacement"/> for a steady-state computation and
+        /// <see cref="SolidIncompressibility.Velocity"/> otherwise.
+        /// </summary>
+        /// <remarks>
+        /// A computation counts as steady only if <see cref="BoSSS.Solution.Control.AppControl.TimesteppingMode"/> is
+        /// <see cref="BoSSS.Solution.Control.AppControl._TimesteppingMode.Steady"/> **and** the time step is infinite
+        /// (<see cref="BoSSS.Solution.Control.AppControl.dtMin"/> &gt; 1e100, as set by the steady mode):
+        /// the constructor of <see cref="XNSE_Control"/> sets the steady mode by default, and assigning
+        /// <see cref="BoSSS.Solution.Control.AppControl.dtMin"/>/<see cref="BoSSS.Solution.Control.AppControl.dtMax"/>
+        /// directly does not reset it, so the mode alone does not tell whether time steps are taken.
+        /// </remarks>
+        [JsonIgnore]
+        public SolidIncompressibility EffectiveSolidIncompressibility {
+            get {
+                if(SolidIncompressibility != SolidIncompressibility.Auto)
+                    return SolidIncompressibility;
+                bool steady = TimesteppingMode == _TimesteppingMode.Steady && dtMin > 1e100;
+                return steady ? SolidIncompressibility.Displacement : SolidIncompressibility.Velocity;
+            }
+        }
 
         /// <summary>
         /// Discretization of the Navier-slip condition at the fluid-solid interface; only relevant for a positive and finite slip length

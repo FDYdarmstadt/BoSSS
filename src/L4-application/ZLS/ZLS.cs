@@ -103,8 +103,26 @@ namespace ZwoLevelSetSolver {
                 opFactory.AddEquation(new Dummy("B", VariableNames.DisplacementVector(D)[d], EquationNames.DisplacementEvolutionComponent(d)));
                 opFactory.AddParameter(Gravity.CreateFrom("C", d, D, Control, Control.Material.Density, Control.GetGravity("C", d)));
             }
-            var continuityEquation = new SolidPhase.Continuity("C", D, Control.Material);
-            
+            // form of the incompressibility constraint of the solid: by default (Auto) rate form for time-dependent
+            // and displacement form for steady-state computations
+            SolidIncompressibility solidIncompressibility = Control.EffectiveSolidIncompressibility;
+            if(PrintSolidIncompressibilityOnlyOnce) {
+                PrintSolidIncompressibilityOnlyOnce = false;
+                bool steady = Control.TimesteppingMode == AppControl._TimesteppingMode.Steady && Control.dtMin > 1e100; // as in ZLS_Control.EffectiveSolidIncompressibility
+                if(solidIncompressibility == SolidIncompressibility.Displacement)
+                    Console.WriteLine("Incompressibility constraint of the solid in displacement form, div(displacement) = 0"
+                        + (Control.SolidIncompressibility == SolidIncompressibility.Auto ? " (selected automatically for the steady-state computation)." : "."));
+                if(steady && solidIncompressibility == SolidIncompressibility.Velocity)
+                    Console.WriteLine("WARNING: steady-state computation with the rate form of the incompressibility constraint of the solid, div(velocity) = 0: "
+                        + "displacement and pressure of the solid are not determined uniquely (singular system). "
+                        + $"Use {nameof(ZLS_Control)}.{nameof(ZLS_Control.SolidIncompressibility)} = {nameof(SolidIncompressibility.Auto)} or {nameof(SolidIncompressibility.Displacement)} for steady-state computations.");
+                if(!steady && solidIncompressibility == SolidIncompressibility.Displacement)
+                    Console.WriteLine("WARNING: the displacement form of the incompressibility constraint of the solid is intended for steady-state computations: "
+                        + "in a transient computation the solid velocity is not solenoidal, which is not compatible with an enclosed incompressible fluid "
+                        + "(the Newton solver may not converge unless the time step is very large).");
+            }
+            var continuityEquation = new SolidPhase.Continuity("C", D, Control.Material, solidIncompressibility, boundaryMap);
+
             opFactory.AddEquation( continuityEquation);
 
         }
@@ -226,6 +244,8 @@ namespace ZwoLevelSetSolver {
         }
 
         bool PrintContactAngleOnlyOnce = true;
+
+        bool PrintSolidIncompressibilityOnlyOnce = true;
 
         bool PrintSolidSurfaceTensionOnlyOnce = true;
 
