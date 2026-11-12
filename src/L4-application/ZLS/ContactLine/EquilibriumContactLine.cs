@@ -27,6 +27,10 @@ namespace ZwoLevelSetSolver.ContactLine {
             AddContactLineComponent(new LaplaceBeltramiEquilibriumForm(d, D, -1, "A"));
             AddContactLineComponent(new LaplaceBeltramiEquilibriumForm(d, D, -1, "B"));
             if(solidForcesAtLine) {
+                // The line force on the solid is tested with the solid test function only. Testing it with the average of the fluid and
+                // solid test functions (1/2 on C, 1/4 on A and B), as DistributedContactLineForceForm does for the band, was tried
+                // (2026-11-12) and increased the velocity in ThreePhaseContactLine_TensionBalance by a factor of 3: a force concentrated
+                // at the line cannot be resolved, and the fluids would receive a net point force; here they receive none.
                 AddContactLineComponent(new LaplaceBeltramiEquilibriumForm(d, D, 2, "C"));
                 if(sigma_AC != sigma_BC)
                     AddContactLineComponent(new SolidSurfaceTensionContactLineForm(d, D, sigma_AC, sigma_BC));

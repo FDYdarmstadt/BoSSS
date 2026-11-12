@@ -14,7 +14,8 @@ namespace ZwoLevelSetSolver.ContactLine {
     /// Contact-line forces on the solid, distributed over a band of half-width \f$ \varepsilon \f$ on the solid surface
     /// (<see cref="ZLS_Control.ContactLineForceWidth"/>) instead of acting as line forces:
     /// \f[
-    ///    \int_{\Gamma_C} \delta_\varepsilon(\psi)\, |\mathbf P_C \nabla\psi|\, \mathbf F \cdot \mathbf v_C \, dS, \qquad
+    ///    \int_{\Gamma_C} \delta_\varepsilon(\psi)\, |\mathbf P_C \nabla\psi|\, \mathbf F \cdot \{\mathbf v\} \, dS, \qquad
+    ///    \{\mathbf v\} = \tfrac{1}{2}(\mathbf v_{fluid} + \mathbf v_C), \qquad
     ///    \delta_\varepsilon(\psi) = \frac{1}{2\varepsilon}\Big(1 + \cos\frac{\pi\psi}{\varepsilon}\Big) \text{ for } |\psi| < \varepsilon ,
     /// \f]
     /// with the coordinate \f$ \psi \f$ from <see cref="ContactLineCoordinate"/> and
@@ -48,7 +49,8 @@ namespace ZwoLevelSetSolver.ContactLine {
     }
 
     /// <summary>
-    /// Integrand of <see cref="DistributedContactLineForce"/>, on the solid surface (level set 1), acting on the solid test function only.
+    /// Integrand of <see cref="DistributedContactLineForce"/>, on the solid surface (level set 1), as a jump of the traction:
+    /// tested with the average of the fluid and solid test functions (see the comment in <see cref="InnerEdgeForm"/>).
     /// </summary>
     class DistributedContactLineForceForm : ILevelSetForm, ISupportsJacobianComponent {
 
@@ -106,13 +108,19 @@ namespace ZwoLevelSetSolver.ContactLine {
 
             double weight = 0.5 / width * (1.0 + Math.Cos(Math.PI * psi / width)) * (gradPsi - (gradPsi * nC) * nC).Abs();
 
-            // pull of the A-B interface on the solid, as LaplaceBeltramiEquilibriumForm on C (scale 2 times MaxSigma = sigma / 2)
+            // pull of the A-B interface on the solid, sigma_AB times the conormal (as LaplaceBeltramiEquilibriumForm, where MaxSigma = sigma_AB / 2)
             double force = sigma_AB * SurfaceUtilities.Tangent(nF, nC)[d];
             // tangential line force of the solid surface tensions, as SolidSurfaceTensionContactLineForm (form = -F * V)
             if(sigmaDiff != 0.0)
                 force -= sigmaDiff * SurfaceUtilities.Tangent(nC, nF)[d];
 
-            return weight * force * vB; // vB: test function of the positive species, i.e. the solid
+            // The force is a prescribed jump of the traction across the solid surface. The fluid-solid coupling
+            // (LinearIncompressibleNeoHookeanBoundaryForm) uses the average of the fluid and solid tractions, tested with
+            // the jump of the test function; consistency then requires the jump to be tested with the average of the test
+            // functions, as for the curvature jump there. Testing it with the solid test function vB only adds the term
+            // force * (vB - vA) / 2, which the exact solution does not satisfy and only the velocity penalty balances:
+            // an O(h) error (residual flow in the band, solid traction error on the scale of the width).
+            return weight * force * 0.5 * (vA + vB); // vA: fluid, vB: solid (positive species)
         }
 
         public IEquationComponent[] GetJacobianComponents(int SpatialDimension) {
