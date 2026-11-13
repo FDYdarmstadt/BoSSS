@@ -23,12 +23,15 @@ namespace ZwoLevelSetSolver.Tests {
     /// - steady exact solution in polar coordinates (r, theta), see <see cref="ExactSol"/>:
     ///   fluid velocity u = u(r) e_theta, u(r) = A1 r + B1/r;
     ///   solid at rest, displacement w = w(r) e_theta, w(r) = A2 r + B2/r;
-    ///   pressure p_A(r) with p_A' = rho_A u^2/r, p_A(R) = 0, p_C = 0.
+    ///   pressure p_A(r) with p_A' = rho_A u^2/r, p_A(R) = 0, p_C = sigma_s / R (constant; zero without solid surface tension).
     /// - conditions which determine the coefficients:
     ///   u(Ra) = Ua (<see cref="OuterRadius"/>, <see cref="OuterVelocity"/>),
     ///   w(Ri) = 0 (<see cref="InnerRadius"/>),
     ///   Navier slip at r = R, with the symmetric strain rate: u(R) = l (u' - u/r)(R)  (l: <see cref="SlipLength"/>, the solid is at rest),
-    ///   balance of the tangential traction at r = R, see <see cref="TractionVariant"/>.
+    ///   balance of the tangential traction at r = R, see <see cref="TractionVariant"/>;
+    ///   balance of the normal traction at r = R: the normal viscous and elastic stresses vanish for this flow,
+    ///   so p_C - p_A = sigma_s / R, the Laplace pressure of the surface tension sigma_s of the solid surface (<see cref="SolidSurfaceTension"/>),
+    ///   which does not change velocity and displacement.
     /// - the computational domain is the box [-2,2]^2 without the square [-0.5,0.5]^2;
     ///   Dirichlet values on both boundaries are taken from the exact solution.
     /// </summary>
@@ -63,12 +66,20 @@ namespace ZwoLevelSetSolver.Tests {
         /// <param name="variant">see <see cref="TractionVariant"/></param>
         /// <param name="slipLength">Navier slip length l</param>
         /// <param name="interfaceRadius">radius R of the fluid-solid interface; if NaN, 1 + sqrt(2)/4</param>
-        public FSTaylorCouetteNavierSlip(TractionVariant variant = TractionVariant.Symmetric, double slipLength = 0.5, double interfaceRadius = double.NaN) {
+        /// <param name="solidSurfaceTension">surface tension sigma_s of the fluid-solid interface (solid surface tension), see <see cref="SolidSurfaceTension"/></param>
+        public FSTaylorCouetteNavierSlip(TractionVariant variant = TractionVariant.Symmetric, double slipLength = 0.5, double interfaceRadius = double.NaN, double solidSurfaceTension = 0.0) {
             if(double.IsNaN(interfaceRadius))
                 interfaceRadius = 1 + 0.25 * Math.Sqrt(2);
             this.Variant = variant;
-            exS = new ExactSol(variant, interfaceRadius, slipLength);
+            exS = new ExactSol(variant, interfaceRadius, slipLength, solidSurfaceTension);
         }
+
+        /// <summary>
+        /// Surface tension sigma_s of the fluid-solid interface (solid surface tension, <see cref="ZLS_Control.UseSolidSurfaceTension"/>,
+        /// <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.Sigma_AC"/>); it causes the Laplace pressure jump p_C - p_A = sigma_s / R.
+        /// Zero (default): no solid surface tension.
+        /// </summary>
+        public double SolidSurfaceTension => exS.sigmaS;
 
         /// <summary>
         /// see <see cref="TractionVariant"/>
@@ -165,6 +176,9 @@ namespace ZwoLevelSetSolver.Tests {
             /// <summary> slip length </summary>
             public readonly double l;
 
+            /// <summary> surface tension of the fluid-solid interface </summary>
+            public readonly double sigmaS;
+
             public readonly double rhoA = 1.3;
 
             public readonly double muA = 0.2;
@@ -181,9 +195,12 @@ namespace ZwoLevelSetSolver.Tests {
             /// <summary> integration constant of the fluid pressure, such that p_A(R) = 0 </summary>
             readonly double pConst;
 
-            public ExactSol(TractionVariant variant, double _R, double _l) {
+            public ExactSol(TractionVariant variant, double _R, double _l, double _sigmaS = 0.0) {
                 this.R = _R;
                 this.l = _l;
+                this.sigmaS = _sigmaS;
+                if(sigmaS.IsNaNorInf())
+                    throw new ArgumentOutOfRangeException("solid surface tension must be finite");
                 if(!(Ri < R && R < Ra))
                     throw new ArgumentOutOfRangeException("interface radius out of range");
                 if(!(l > 0) || l.IsNaNorInf())
@@ -259,10 +276,10 @@ namespace ZwoLevelSetSolver.Tests {
             }
 
             /// <summary>
-            /// pressure of the solid
+            /// pressure of the solid: constant, the Laplace pressure sigma_s / R of the solid surface tension (p_A(R) = 0)
             /// </summary>
             public double pC(double r) {
-                return 0;
+                return sigmaS / R;
             }
 
             /// <summary>
@@ -369,9 +386,10 @@ namespace ZwoLevelSetSolver.Tests {
         /// Residuals of the conditions which define the exact solution (all should be at round-off level):
         /// u(Ra) - Ua, w(Ri), Navier-slip condition u(R) - l (u' - u/r)(R),
         /// balance of the tangential traction at r = R for <see cref="TractionVariant.Symmetric"/> and for <see cref="TractionVariant.GradUOnly"/>
-        /// (only the one which corresponds to <see cref="Variant"/> vanishes), and p_A(R).
+        /// (only the one which corresponds to <see cref="Variant"/> vanishes), p_A(R),
+        /// and the balance of the normal traction at r = R, p_C(R) - p_A(R) - sigma_s / R (the normal viscous and elastic stresses vanish).
         /// </summary>
-        public (double OuterVelocity, double InnerDisplacement, double NavierSlip, double TractionSymmetric, double TractionGradUOnly, double InterfacePressure) CheckExactSolution() {
+        public (double OuterVelocity, double InnerDisplacement, double NavierSlip, double TractionSymmetric, double TractionGradUOnly, double InterfacePressure, double NormalTraction) CheckExactSolution() {
             double R = exS.R;
             double shearRate = exS.dvA(R) - exS.vA(R) / R;
             double solidTraction = exS.G * (exS.duC(R) - exS.uC(R) / R);
@@ -381,7 +399,8 @@ namespace ZwoLevelSetSolver.Tests {
                 exS.vA(R) - exS.l * shearRate,
                 exS.muA * shearRate - solidTraction,
                 exS.muA * exS.dvA(R) - solidTraction,
-                exS.pA(R));
+                exS.pA(R),
+                exS.pC(R) - exS.pA(R) - exS.sigmaS / R);
         }
 
 

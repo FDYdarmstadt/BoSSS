@@ -577,6 +577,14 @@ namespace ZwoLevelSetSolver.Tests {
             C.PhysicalParameters.betaS_A = C.PhysicalParameters.mu_A / tst.SlipLength;
             C.PhysicalParameters.betaS_B = C.PhysicalParameters.betaS_A;
 
+            // optional surface tension of the solid surface: traction jump sigma_s * curvature * n at the fluid-solid interface,
+            // i.e. the Laplace pressure p_C - p_A = sigma_s / R in the exact solution (velocity and displacement unchanged)
+            if(tst.SolidSurfaceTension != 0.0) {
+                C.UseSolidSurfaceTension = true;
+                C.PhysicalParameters.Sigma_AC = tst.SolidSurfaceTension;
+                C.PhysicalParameters.Sigma_BC = tst.SolidSurfaceTension; // no species B in this test
+            }
+
             C.PhysicalParameters.IncludeConvection = true;
             C.PhysicalParameters.Material = false;
 

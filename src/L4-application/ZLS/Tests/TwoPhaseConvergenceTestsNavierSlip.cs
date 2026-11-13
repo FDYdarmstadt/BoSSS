@@ -56,7 +56,7 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
-        /// Steady state of the fluid-solid Taylor-Couette flow with Navier slip in a single step, see <see cref="Steady(int)"/>
+        /// Steady state of the fluid-solid Taylor-Couette flow with Navier slip in a single step, see <see cref="Steady(int, double)"/>
         /// </summary>
         [Test]
         public static void FluidSolidTaylorCouetteNavierSlip_Steady_P1() {
@@ -80,6 +80,39 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
+        /// Surface tension sigma_s of the solid surface for the tests <see cref="FluidSolidTaylorCouetteNavierSlip_SteadySurfaceTension_P1"/> etc.:
+        /// the Laplace pressure sigma_s / R = 0.37 is of the order of the variation of the fluid pressure in the domain,
+        /// and the elastocapillary length sigma_s / G = 0.05 is small compared to R = 1.35.
+        /// </summary>
+        public const double SolidSurfaceTensionForTests = 0.5;
+
+        /// <summary>
+        /// As <see cref="FluidSolidTaylorCouetteNavierSlip_Steady_P1"/>, with surface tension of the solid surface
+        /// (<see cref="SolidSurfaceTensionForTests"/>): the exact solution has the pressure jump p_C - p_A = sigma_s / R at the fluid-solid interface,
+        /// velocity and displacement are unchanged; see <see cref="Steady(int, double)"/>.
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_SteadySurfaceTension_P1() {
+            Steady(1, SolidSurfaceTensionForTests);
+        }
+
+        /// <summary>
+        /// see <see cref="FluidSolidTaylorCouetteNavierSlip_SteadySurfaceTension_P1"/>
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_SteadySurfaceTension_P2() {
+            Steady(2, SolidSurfaceTensionForTests);
+        }
+
+        /// <summary>
+        /// see <see cref="FluidSolidTaylorCouetteNavierSlip_SteadySurfaceTension_P1"/>
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouetteNavierSlip_SteadySurfaceTension_P3() {
+            Steady(3, SolidSurfaceTensionForTests);
+        }
+
+        /// <summary>
         /// Diagnostic: steady state in a single step (<see cref="FSTC.SmallCircleNavierSlipSteady"/>, zero initial values),
         /// one mesh level per case, for both discretizations of the Navier-slip condition; no pass/fail gate;
         /// reports the L2 errors and the interface slip velocity (console output, lines 'PLANAR-RESULT').
@@ -93,8 +126,9 @@ namespace ZwoLevelSetSolver.Tests {
 
         /// <summary>
         /// Checks (pure arithmetic, no simulation) that the exact solutions of <see cref="FSTaylorCouetteNavierSlip"/> fulfill their defining conditions:
-        /// outer velocity, zero displacement at the inner radius, Navier-slip condition, pressure, and the traction balance
-        /// which corresponds to the respective <see cref="FSTaylorCouetteNavierSlip.TractionVariant"/> (and not the other one);
+        /// outer velocity, zero displacement at the inner radius, Navier-slip condition, pressure, the tangential traction balance
+        /// which corresponds to the respective <see cref="FSTaylorCouetteNavierSlip.TractionVariant"/> (and not the other one),
+        /// and the normal traction balance (Laplace pressure, without and with surface tension of the solid surface);
         /// further, that <see cref="FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly"/> reproduces the coefficients
         /// which were hard-coded in this test (and in <see cref="FSTC.SmallCircleNavierSlip"/>) until 2026-11.
         /// </summary>
@@ -102,8 +136,9 @@ namespace ZwoLevelSetSolver.Tests {
         public static void FluidSolidTaylorCouetteNavierSlip_ExactSolutionCheck() {
             foreach(var variant in new[] { FSTaylorCouetteNavierSlip.TractionVariant.Symmetric, FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly }) {
                 foreach(double l in new[] { 0.05, 0.5, 5.0 }) {
-                    foreach(double R in new[] { double.NaN, 1.0, 1.7 }) {
-                        var Tst = new FSTaylorCouetteNavierSlip(variant, l, R);
+                    foreach(double R in new[] { double.NaN, 1.0, 1.7 })
+                    foreach(double sigmaS in new[] { 0.0, SolidSurfaceTensionForTests }) {
+                        var Tst = new FSTaylorCouetteNavierSlip(variant, l, R, sigmaS);
                         var chk = Tst.CheckExactSolution();
                         var (A1, B1, A2, B2) = Tst.Coefficients;
                         Console.WriteLine($"{variant}, l = {l}, R = {Tst.InterfaceRadius}: A1 = {A1:R}, B1 = {B1:R}, A2 = {A2:R}, B2 = {B2:R}; residuals: {chk}");
@@ -113,6 +148,8 @@ namespace ZwoLevelSetSolver.Tests {
                         Assert.LessOrEqual(Math.Abs(chk.InnerDisplacement), tol, "inner displacement");
                         Assert.LessOrEqual(Math.Abs(chk.NavierSlip), tol, "Navier-slip condition");
                         Assert.LessOrEqual(Math.Abs(chk.InterfacePressure), tol, "pressure at the interface");
+                        Assert.LessOrEqual(Math.Abs(chk.NormalTraction), tol, "normal traction balance (Laplace pressure of the solid surface tension)");
+                        Assert.LessOrEqual(Math.Abs(Tst.GetPress("C")(new[] { 0.3 * Tst.InterfaceRadius, 0.4 * Tst.InterfaceRadius }, 0.0) - sigmaS / Tst.InterfaceRadius), tol, "solid pressure");
                         double tractionOwn = variant == FSTaylorCouetteNavierSlip.TractionVariant.Symmetric ? chk.TractionSymmetric : chk.TractionGradUOnly;
                         double tractionOther = variant == FSTaylorCouetteNavierSlip.TractionVariant.Symmetric ? chk.TractionGradUOnly : chk.TractionSymmetric;
                         Assert.LessOrEqual(Math.Abs(tractionOwn), tol, "traction balance");
@@ -432,8 +469,13 @@ namespace ZwoLevelSetSolver.Tests {
         /// same configuration as the time-stepping variant <see cref="Exact(int)"/>, i.e. configuration of the droplet simulations
         /// (<see cref="ViscosityMode.FullySymmetric"/>) with <see cref="NavierSlipFormulation.NitscheRobin"/>, and the same thresholds.
         /// </summary>
-        public static void Steady(int p = 2) {
-            var Tst = new FSTaylorCouetteNavierSlip();
+        /// <param name="p">DG degree of velocity and displacement</param>
+        /// <param name="solidSurfaceTension">
+        /// surface tension of the solid surface (<see cref="FSTaylorCouetteNavierSlip.SolidSurfaceTension"/>); if non-zero, the exact solid pressure
+        /// is the Laplace pressure sigma_s / R instead of zero; same meshes and thresholds
+        /// </param>
+        public static void Steady(int p = 2, double solidSurfaceTension = 0.0) {
+            var Tst = new FSTaylorCouetteNavierSlip(solidSurfaceTension: solidSurfaceTension);
 
             BoSSS.Solution.Application.DeleteOldPlotFiles();
             List<ZLS_Control> controlFiles = new List<ZLS_Control>();
@@ -450,6 +492,7 @@ namespace ZwoLevelSetSolver.Tests {
                 Assert.IsTrue(c.TimesteppingMode == AppControl._TimesteppingMode.Steady);
                 Assert.IsTrue(c.NoOfTimesteps == 1);
                 Assert.IsTrue(c.EffectiveSolidIncompressibility == SolidIncompressibility.Displacement);
+                Assert.IsTrue(c.UseSolidSurfaceTension == (solidSurfaceTension != 0.0));
                 c.NavierSlipFormulation = NavierSlipFormulation.NitscheRobin;
                 c.ImmediatePlotPeriod = -1;
             }
