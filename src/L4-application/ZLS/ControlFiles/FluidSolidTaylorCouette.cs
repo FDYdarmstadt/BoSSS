@@ -518,6 +518,7 @@ namespace ZwoLevelSetSolver.Tests {
             // 'As accurate as possible' (criterion 0) is not used here: it accepts a reduction by 1e-6 as soon as the
             // iteration stalls, which happened for p = 3 on the 64x64 mesh (temporary stall of the dogleg method at a residual of 1e-2).
             C.NonLinearSolver.ConvergenceCriterion = 1e-13;
+            C.LinearSolver = LinearSolverCode.direct_mumps.GetConfig();
 
             // initial value (i.e. initial guess of the Newton solver): zero
             foreach(var spc in new[] { "A", "B", "C" }) {

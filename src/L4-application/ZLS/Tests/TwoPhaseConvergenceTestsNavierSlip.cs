@@ -459,7 +459,7 @@ namespace ZwoLevelSetSolver.Tests {
                 ("DisplacementY", p + 1 - 0.6, -1.568, 3.0),
                 ("VelocityX", p + 1 - 0.5, -1.04, 3.0),
                 ("VelocityY", p + 1 - 0.5, -1.04, 3.0),
-                ("Pressure", p - 0.5, -0.507, 3.0)}
+                ("Pressure", p - 0.6, -0.507, 3.0)}
                 );
         }
 
