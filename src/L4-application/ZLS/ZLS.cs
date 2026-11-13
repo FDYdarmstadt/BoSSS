@@ -131,6 +131,17 @@ namespace ZwoLevelSetSolver {
             base.FinalOperatorSettings(XOP, D);
             //XOP.FreeMeanValue[NSEVariableNames.Pressure] = false;
             XOP.IsLinear = false;
+
+            // Pressure reference point (if the pressure has a floating mean value) only in the fluid:
+            // the solver replaces the continuity equation of one cell by the condition for the pressure;
+            // with the displacement form of the solid constraint, div(w) = 0, the equation of a solid cell is not redundant
+            // (w.n at the fluid-solid interface is not prescribed), so the reference point must be in the fluid,
+            // whose continuity equations sum up to the flux of the boundary data.
+            // Otherwise the Jacobian stays singular and the Newton solver stalls; this happened in MPI runs,
+            // where the reference cell depends on the partitioning (see .agent/miao/zls-steady-state/FINDINGS.md, section 10).
+            // In the rate form, div(u) = 0, any species is suitable; there, the default is kept.
+            if(Control.EffectiveSolidIncompressibility == SolidIncompressibility.Displacement)
+                XOP.ReferencePointSpecies = XOP.Species.Where(spc => spc != "C").ToArray();
         }
 
         protected override void DefineSystemImmersedBoundary(int D, OperatorFactory opFactory, LevelSetUpdater lsUpdater) {

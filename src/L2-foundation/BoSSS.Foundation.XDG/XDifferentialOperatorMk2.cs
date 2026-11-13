@@ -1520,6 +1520,7 @@ namespace BoSSS.Foundation.XDG {
 
             foreach(string domName in this.DomainVar)
                 JacobianOp.FreeMeanValue[domName] = this.FreeMeanValue[domName];
+            JacobianOp.ReferencePointSpecies = this.ReferencePointSpecies;
             JacobianOp.EdgeQuadraturSchemeProvider = this.EdgeQuadraturSchemeProvider;
             JacobianOp.VolumeQuadraturSchemeProvider = this.VolumeQuadraturSchemeProvider;
             JacobianOp.SurfaceElement_VolumeQuadraturSchemeProvider = this.SurfaceElement_VolumeQuadraturSchemeProvider;
@@ -2234,6 +2235,36 @@ namespace BoSSS.Foundation.XDG {
                     m_FreeMeanValue = new MyDict(this);
                 }
                 return m_FreeMeanValue;
+            }
+        }
+
+        string[] m_ReferencePointSpecies;
+
+        /// <summary>
+        /// Restricts the cell in which a solver fixes the variables with a floating mean value (<see cref="FreeMeanValue"/>),
+        /// see <c>BoSSS.Solution.AdvancedSolvers.MultigridOperator.ReferenceCell</c>, to cells which contain exactly one of these species.
+        /// - null (default): no restriction, every species is allowed
+        ///
+        /// Fixing the mean value replaces the equation of one DG coordinate in the reference cell (e.g. the continuity equation of that cell for the pressure);
+        /// this is only valid if this equation is redundant, i.e. a linear combination of the others.
+        /// In multi-physics problems this may hold only for some of the species: e.g. in a fluid-solid problem with an incompressibility
+        /// constraint for the solid displacement, the fluid continuity equations are redundant, but the constraint of the solid is not.
+        /// Without a restriction, the reference cell depends on the MPI partitioning and may end up in an unsuitable species.
+        /// </summary>
+        public string[] ReferencePointSpecies {
+            get {
+                return m_ReferencePointSpecies?.CloneAs();
+            }
+            set {
+                if (IsCommitted)
+                    throw new NotSupportedException("Not allowed to change after operator is committed.");
+                if (value != null) {
+                    foreach (string spc in value) {
+                        if (!this.Species.Contains(spc))
+                            throw new ArgumentException($"Species '{spc}' is not a species of this operator (species: {this.Species.ToConcatString("", ", ", "")}).");
+                    }
+                }
+                m_ReferencePointSpecies = value?.CloneAs();
             }
         }
 
