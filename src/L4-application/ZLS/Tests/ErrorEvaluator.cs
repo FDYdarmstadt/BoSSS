@@ -59,6 +59,25 @@ namespace ZwoLevelSetSolver.Tests {
             }
         }
 
+        /// <summary>
+        /// The error integrals of the base class and of <see cref="ComputeDisplacementError"/> use the largest quadrature order
+        /// in the cache of the level-set tracker (<see cref="LevelSetTracker.GetCachedOrders"/>), with fallback 1 if the cache is empty.
+        /// After a steady-state computation the cache is empty: with order 1 the "L2 errors" are essentially the errors at the cell centres,
+        /// and the cut-cell rules do not even integrate the volume correctly.
+        /// Therefore, the cache is filled with an order which is sufficient for the L2 errors of the solution fields, 2 p + 2
+        /// (p: highest DG degree of the solution; the errors agree with those of order 3 p + 6 to 4 digits,
+        /// see .agent/miao/zls-steady-state/FINDINGS.md, section 11).
+        /// If a sufficient order is already cached (time-stepping runs: the order of the operator), nothing changes.
+        /// </summary>
+        void EnsureSufficientQuadratureOrder() {
+            int p = solver.CurrentStateVector.Fields.Max(f => f.Basis.Degree);
+            int order = 2 * p + 2;
+            var cached = solver.LsTrk.GetCachedOrders();
+            if(cached.Count > 0 && cached.Max() >= order)
+                return;
+            solver.LsTrk.GetXDGSpaceMetrics(solver.LsTrk.SpeciesIdS.ToArray(), order, 1); // fills the cache
+        }
+
         /*
 
         public double[] ComputeVelocityError(IDictionary<string, Func<double[], double, double>[]> exactVelocity, double time) {
@@ -223,7 +242,8 @@ namespace ZwoLevelSetSolver.Tests {
         override public double[] ComputeL2Error(double time, AppControl control) {
             int D = solver.GridData.SpatialDimension;
             //double[] Ret = new double[D + 1];
-            
+
+            EnsureSufficientQuadratureOrder();
             var Ret0 = base.ComputeL2Error(time, control);
             
             IDictionary<string, Func<double[], double, double>[]> ExactSolutionDisplacement = this.GetExactSolutionDisplacement(control);
