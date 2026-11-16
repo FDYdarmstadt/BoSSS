@@ -20,7 +20,9 @@ namespace ZwoLevelSetSolver.ContactLine {
     /// \f]
     /// with the coordinate \f$ \psi \f$ from <see cref="ContactLineCoordinate"/> and
     /// \f$ \mathbf F = \sigma_{AB} \boldsymbol\mu + (\sigma_{BC} - \sigma_{AC}) \mathbf t_s \f$ evaluated with the local normals
-    /// (same expressions as <see cref="LaplaceBeltramiEquilibriumForm"/> on C and <see cref="SolidSurfaceTensionContactLineForm"/>).
+    /// (same expressions as <see cref="LaplaceBeltramiEquilibriumForm"/> on C and <see cref="SolidSurfaceTensionContactLineForm"/>),
+    /// optionally plus the reaction of the GNBC force, \f$ \sigma_{AB} (\cos\theta - \cos\theta_e) \mathbf t_s \f$
+    /// (<see cref="ZLS_Control.GNBCReactionOnSolid"/>, <see cref="GNBCReactionContactLineForm"/>).
     /// The weight integrates to one across the band, so the total force per unit length of contact line is unchanged.
     /// One instance per fluid-solid pair (A-C and B-C), since the band crosses the contact line.
     /// </summary>
@@ -32,11 +34,17 @@ namespace ZwoLevelSetSolver.ContactLine {
         /// <param name="sigma_AB">fluid-fluid surface tension (pull of the A-B interface)</param>
         /// <param name="sigmaDiff">\f$ \sigma_{BC} - \sigma_{AC} \f$ for the tangential solid line force; 0 to switch it off</param>
         /// <param name="width">half-width \f$ \varepsilon \f$ of the band</param>
-        public DistributedContactLineForce(string fluidSpecies, int d, int D, double sigma_AB, double sigmaDiff, double width) {
+        /// <param name="gnbcReactionSigma">
+        /// if non-zero: sigma_AB of the GNBC, whose reaction -sigma_AB (cos theta_e - cos theta) t_s is added to the band force
+        /// (<see cref="ZLS_Control.GNBCReactionOnSolid"/>, <see cref="GNBCReactionContactLineForm"/>); 0 (default): no reaction
+        /// </param>
+        /// <param name="gnbcThetaE">static contact angle of the GNBC (radians), only used with <paramref name="gnbcReactionSigma"/></param>
+        public DistributedContactLineForce(string fluidSpecies, int d, int D, double sigma_AB, double sigmaDiff, double width,
+            double gnbcReactionSigma = 0.0, double gnbcThetaE = 0.0) {
             this.fluidSpecies = fluidSpecies;
             codomainName = BoSSS.Solution.NSECommon.EquationNames.MomentumEquationComponent(d);
             AddVariableNames(NSEVariableNames.VelocityVector(D));
-            var form = new DistributedContactLineForceForm(fluidSpecies, "C", d, D, sigma_AB, sigmaDiff, width);
+            var form = new DistributedContactLineForceForm(fluidSpecies, "C", d, D, sigma_AB, sigmaDiff, width, gnbcReactionSigma, gnbcThetaE);
             AddParameter(form.ParameterOrdering.ToArray());
             AddComponent(form);
         }
@@ -61,9 +69,12 @@ namespace ZwoLevelSetSolver.ContactLine {
         double sigma_AB;
         double sigmaDiff;
         double width;
+        double gnbcReactionSigma;
+        double gnbcCosThetaE;
         string[] parameters;
 
-        public DistributedContactLineForceForm(string fluidSpecies, string solidSpecies, int d, int D, double sigma_AB, double sigmaDiff, double width) {
+        public DistributedContactLineForceForm(string fluidSpecies, string solidSpecies, int d, int D, double sigma_AB, double sigmaDiff, double width,
+            double gnbcReactionSigma = 0.0, double gnbcThetaE = 0.0) {
             if(!(width > 0.0))
                 throw new ArgumentOutOfRangeException(nameof(width), "half-width of the contact-line band must be positive");
             this.fluidSpecies = fluidSpecies;
@@ -73,6 +84,8 @@ namespace ZwoLevelSetSolver.ContactLine {
             this.sigma_AB = sigma_AB;
             this.sigmaDiff = sigmaDiff;
             this.width = width;
+            this.gnbcReactionSigma = gnbcReactionSigma;
+            this.gnbcCosThetaE = Math.Cos(gnbcThetaE);
             parameters = ContactLineCoordinate.Names(D)
                 .Cat(NSEVariableNames.AsLevelSetVariable(VariableNames.SolidLevelSetCG, NSEVariableNames.NormalVector(D)));
         }
@@ -113,6 +126,10 @@ namespace ZwoLevelSetSolver.ContactLine {
             // tangential line force of the solid surface tensions, as SolidSurfaceTensionContactLineForm (form = -F * V)
             if(sigmaDiff != 0.0)
                 force -= sigmaDiff * SurfaceUtilities.Tangent(nC, nF)[d];
+            // reaction of the GNBC force on the fluids (which acts at the contact line), with the angle from the local normals in the band,
+            // like the two terms above (ZLS_Control.GNBCReactionOnSolid)
+            if(gnbcReactionSigma != 0.0)
+                force += GNBCReactionContactLineForm.Integrand(nF, nC, d, gnbcReactionSigma, gnbcCosThetaE);
 
             // The force is a prescribed jump of the traction across the solid surface. The fluid-solid coupling
             // (LinearIncompressibleNeoHookeanBoundaryForm) uses the average of the fluid and solid tractions, tested with

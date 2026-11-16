@@ -47,6 +47,26 @@ namespace ZwoLevelSetSolver {
             return pDspl;
         }
 
+        /// <summary>
+        /// with <see cref="ZLS_Control.FluidLevelSetC1ExtensionDepth"/> &gt; 0, the fluid level set is re-defined inside the solid after each
+        /// level-set step (<see cref="SolidRegionLevelSetC1Extension"/>)
+        /// </summary>
+        protected override LevelSetUpdater InstantiateLevelSetUpdater() {
+            var lsUpdater = base.InstantiateLevelSetUpdater();
+            if(Control.FluidLevelSetC1ExtensionDepth > 0.0) {
+                var evolver = lsUpdater.Updaters[NSEVariableNames.LevelSetCG].GetLsMover() as StokesExtensionEvolver;
+                if(evolver == null)
+                    throw new NotSupportedException("FluidLevelSetC1ExtensionDepth requires Option_LevelSetEvolution = StokesExtension for the fluid level set.");
+                var solidDG = lsUpdater.Updaters[VariableNames.SolidLevelSetCG].phaseInterface.DGLevelSet;
+                evolver.LevelSetPostProcessing = new SolidRegionLevelSetC1Extension(solidDG, Control.FluidLevelSetC1ExtensionDepth).Apply;
+                // the zero set of the fluid level set must be able to move through cells which contain only solid:
+                // continuity projection on the whole near band, not only where liquid or gas are present
+                lsUpdater.Updaters[NSEVariableNames.LevelSetCG].ProjectOnFullNearBand = true;
+                Console.WriteLine($"Fluid level set: C1 continuation into the solid after each level-set step, saturation depth {Control.FluidLevelSetC1ExtensionDepth} (FluidLevelSetC1ExtensionDepth).");
+            }
+            return lsUpdater;
+        }
+
         protected override void AddMultigridConfigLevel(List<MultigridOperator.ChangeOfBasisConfig> configsLevel, int iLevel) {
             int D = this.GridData.SpatialDimension;
             int pVel = VelocityDegree();
@@ -161,6 +181,17 @@ namespace ZwoLevelSetSolver {
                     + $"patch-recovery sweeps {solidCurvatureFilter.NoOfPatchRecoverySweeps}, source {solidCurvatureFilter.LevelSetSource}");
             }
 
+            // hint if the Navier-slip condition is active (0 < slip length < infinity) with the former default discretization
+            double slipLengthA = config.physParams.mu_A / config.physParams.betaS_A, slipLengthB = config.physParams.mu_B / config.physParams.betaS_B;
+            bool navierSlip = (slipLengthA > 0.0 && !double.IsInfinity(slipLengthA)) || (slipLengthB > 0.0 && !double.IsInfinity(slipLengthB));
+            if(navierSlip && Control.NavierSlipFormulation == NavierSlipFormulation.ResidualPenalty && PrintNavierSlipFormulationOnlyOnce) {
+                PrintNavierSlipFormulationOnlyOnce = false;
+                Console.WriteLine($"NOTE: the Navier-slip condition at the fluid-solid interface is discretized with {nameof(ZLS_Control.NavierSlipFormulation)} = "
+                    + $"{nameof(NavierSlipFormulation.ResidualPenalty)}. This penalty ties the slip to the local velocity gradient, so that a point force at a "
+                    + "moving contact line (GNBC) is taken up by the penalty instead of producing slip, and the contact line moves several times too slowly. "
+                    + $"Recommended: {nameof(ZLS_Control.NavierSlipFormulation)} = {nameof(NavierSlipFormulation.NitscheRobin)} (the default).");
+            }
+
             for(int d = 0; d < D; ++d) {
                 opFactory.AddEquation(new Boundary.NavierCauchyBoundary("A", "C", d, D, Control.Material, config.physParams.rho_A, config.physParams.mu_A, config.physParams.mu_A / config.physParams.betaS_A, sigma_AC, Control.NavierSlipFormulation));
                 opFactory.AddEquation(new Boundary.NavierCauchyBoundary("B", "C", d, D, Control.Material, config.physParams.rho_B, config.physParams.mu_B, config.physParams.mu_B / config.physParams.betaS_B, sigma_BC, Control.NavierSlipFormulation));
@@ -191,15 +222,30 @@ namespace ZwoLevelSetSolver {
                     Console.WriteLine($"Contact-line forces on the solid distributed over a band of half-width {clWidth} on the solid surface.");
                 }
 
+                // reaction of the GNBC force on the solid (optional, see ZLS_Control.GNBCReactionOnSolid): same sigma and theta_e as the GNBC
+                bool gnbcActive = config.dntParams.IBM_BoundaryType != IBM_BoundaryType.NoSlip;
+                double gnbcReactionSigma = (gnbcActive && Control.GNBCReactionOnSolid) ? physParamsGNBC.Sigma : 0.0;
+                double gnbcThetaE = physParamsGNBC.theta_e;
+                if(Control.GNBCReactionOnSolid && PrintGNBCReactionOnlyOnce) {
+                    PrintGNBCReactionOnlyOnce = false;
+                    if(gnbcActive)
+                        Console.WriteLine($"Reaction of the GNBC force on the solid: sigma_AB (cos theta - cos theta_e) t_s, sigma_AB = {physParamsGNBC.Sigma}, "
+                            + $"theta_e = {gnbcThetaE * 180.0 / Math.PI:F4} deg, " + (distributed ? $"distributed over the contact-line band (half-width {clWidth})" : "at the contact line"));
+                    else
+                        Console.WriteLine($"WARNING: GNBCReactionOnSolid is set, but the GNBC is inactive (IBM_BoundaryType = {config.dntParams.IBM_BoundaryType}): no effect.");
+                }
+
                 for(int d = 0; d < D; ++d) {
                     if(solidLineForce)
-                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, sigma_AC, sigma_BC, solidForcesAtLine: !distributed));
+                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, sigma_AC, sigma_BC, solidForcesAtLine: !distributed,
+                            gnbcReactionSigma: gnbcReactionSigma, gnbcThetaE: gnbcThetaE));
                     else
-                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, solidForcesAtLine: !distributed));
+                        opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, solidForcesAtLine: !distributed,
+                            gnbcReactionSigma: gnbcReactionSigma, gnbcThetaE: gnbcThetaE));
                     if(distributed) {
                         double sigmaDiff = solidLineForce ? sigma_BC - sigma_AC : 0.0;
-                        opFactory.AddEquation(new DistributedContactLineForce("A", d, D, config.physParams.Sigma, sigmaDiff, clWidth));
-                        opFactory.AddEquation(new DistributedContactLineForce("B", d, D, config.physParams.Sigma, sigmaDiff, clWidth));
+                        opFactory.AddEquation(new DistributedContactLineForce("A", d, D, config.physParams.Sigma, sigmaDiff, clWidth, gnbcReactionSigma, gnbcThetaE));
+                        opFactory.AddEquation(new DistributedContactLineForce("B", d, D, config.physParams.Sigma, sigmaDiff, clWidth, gnbcReactionSigma, gnbcThetaE));
                     }
                     //opFactory.AddEquation(new EquilibriumContactLine1(d, D, config.physParams.betaL, config.physParams.theta_e));
                     // surface tension on IBM
@@ -261,6 +307,10 @@ namespace ZwoLevelSetSolver {
         bool PrintSolidSurfaceTensionOnlyOnce = true;
 
         bool PrintContactLineForceWidthOnlyOnce = true;
+
+        bool PrintGNBCReactionOnlyOnce = true;
+
+        bool PrintNavierSlipFormulationOnlyOnce = true;
 
         /// <summary>
         /// console output for <see cref="ZLS_Control.UseSurfaceTensionsForContactAngle"/>

@@ -124,7 +124,7 @@ namespace ZwoLevelSetSolver.Tests {
 
         /// <summary>
         /// <see cref="PlanarCouetteNavierSlip_P2"/> with the Nitsche-type discretization of the Navier-slip condition,
-        /// <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
+        /// <see cref="NavierSlipFormulation.NitscheRobin"/> (the default of ZLS_Control since 2026-11-14; the other variants of this test set ResidualPenalty explicitly).
         /// </summary>
         [Test]
         public static void PlanarCouetteNavierSlip_NitscheRobin_P2() {
@@ -132,7 +132,7 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
-        /// <see cref="PlanarCouetteNavierSlip_SlipLengthSweep_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
+        /// <see cref="PlanarCouetteNavierSlip_SlipLengthSweep_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (the default of ZLS_Control since 2026-11-14; the other variants of this test set ResidualPenalty explicitly).
         /// </summary>
         //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_SlipLengthSweep_NitscheRobin_P2([Values(0.05, 0.5, 5.0, 50.0)] double slipLength, [Values(2, 3, 4, 8)] int h, [Values(1e8, 1.0)] double dt) {
@@ -140,7 +140,7 @@ namespace ZwoLevelSetSolver.Tests {
         }
 
         /// <summary>
-        /// <see cref="PlanarCouetteNavierSlip_ZeroInitial_HugeDt_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (not the default).
+        /// <see cref="PlanarCouetteNavierSlip_ZeroInitial_HugeDt_P2"/> with <see cref="NavierSlipFormulation.NitscheRobin"/> (the default of ZLS_Control since 2026-11-14; the other variants of this test set ResidualPenalty explicitly).
         /// </summary>
         //[Test] // diagnostic, reporting only (no gate); see .agent/miao/navier-slip-planar-oldform
         public static void PlanarCouetteNavierSlip_ZeroInitial_HugeDt_NitscheRobin_P2([Values(0.5, 50.0)] double slipLength, [Values(3, 8)] int h, [Values(1, 3)] int NoOfTimesteps) {

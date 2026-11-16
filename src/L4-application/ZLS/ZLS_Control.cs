@@ -20,8 +20,11 @@ namespace ZwoLevelSetSolver {
     public enum NavierSlipFormulation {
 
         /// <summary>
-        /// Default: penalty of the residual of the Navier-slip condition, formed with the shear stress of the fluid,
+        /// Penalty of the residual of the Navier-slip condition, formed with the shear stress of the fluid,
         /// with a penalty factor proportional to 1/h (<see cref="Boundary.NavierSlipVelocityPenaltyForm"/>).
+        /// The default until 2026-11-14: the penalty ties the slip to the local velocity gradient, so that a point force at a moving
+        /// contact line (GNBC) is taken up by the penalty instead of producing slip; the contact line then moves several times too slowly
+        /// (see .agent/miao/gnbc-reaction/FINDINGS.md, section 4).
         /// </summary>
         ResidualPenalty = 0,
 
@@ -30,6 +33,7 @@ namespace ZwoLevelSetSolver {
         /// without adjoint-consistency terms (<see cref="Boundary.NavierSlipNitscheRobinForm"/>):
         /// the penalty factor is scaled with 1/(1 + eta*l) and the residual is formed with the average traction, so that
         /// for slip lengths l which are large compared to the cell size the Navier-slip condition is imposed weakly, as a friction law.
+        /// Default since 2026-11-14.
         /// </summary>
         NitscheRobin = 1
     }
@@ -111,9 +115,11 @@ namespace ZwoLevelSetSolver {
         /// <summary>
         /// Discretization of the Navier-slip condition at the fluid-solid interface; only relevant for a positive and finite slip length
         /// (<see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_A"/>, <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_B"/>).
+        /// Default <see cref="NavierSlipFormulation.NitscheRobin"/> (since 2026-11-14; before: <see cref="NavierSlipFormulation.ResidualPenalty"/>,
+        /// with which a contact line driven by the GNBC moves several times too slowly).
         /// </summary>
         [DataMember]
-        public NavierSlipFormulation NavierSlipFormulation = NavierSlipFormulation.ResidualPenalty;
+        public NavierSlipFormulation NavierSlipFormulation = NavierSlipFormulation.NitscheRobin;
 
         [DataMember]
         public int Degree { get; private set; }
@@ -152,6 +158,44 @@ namespace ZwoLevelSetSolver {
         /// </summary>
         [DataMember]
         public double ContactLineForceWidth = 0.0;
+
+        /// <summary>
+        /// Only with the GNBC (Navier slip on the solid surface, i.e. <c>AdvancedDiscretizationOptions.IBM_BoundaryType</c> != NoSlip,
+        /// and <c>SST_isotropicMode = LaplaceBeltrami_ContactLine</c>): if true, the reaction of the GNBC force acts on the solid.
+        /// The GNBC (<see cref="BoSSS.Solution.XNSECommon.NSEimmersedBoundary_GNBC"/>, taken over from the rigid immersed boundary of XNSE)
+        /// applies the uncompensated Young force sigma_AB (cos theta_e - cos theta) t_s to the fluids at the contact line. At a rigid wall,
+        /// the wall takes up its reaction; here, the solid already receives the full sum of the tensions at the contact line
+        /// (<see cref="ContactLine.EquilibriumContactLine"/>, <see cref="UseSolidSurfaceTensionLineForce"/>), so without the reaction the
+        /// uncompensated force acts on the system a second time while the angle differs from theta_e (it vanishes at equilibrium).
+        /// With this switch, -sigma_AB (cos theta_e - cos theta) t_s acts on the solid: at the contact line
+        /// (<see cref="ContactLine.GNBCReactionContactLineForm"/>), or, with <see cref="ContactLineForceWidth"/> &gt; 0, distributed over the
+        /// same band as the other contact-line forces on the solid (angle from the local normals in the band).
+        /// Default false (as before 2026-11-14).
+        /// </summary>
+        [DataMember]
+        public bool GNBCReactionOnSolid = false;
+
+        /// <summary>
+        /// Only with <c>Option_LevelSetEvolution = StokesExtension</c>: if positive, the fluid level set (level set 0) is re-defined inside the solid
+        /// after each level-set step as a smooth continuation from the solid surface (<see cref="ContactLine.SolidRegionLevelSetC1Extension"/>):
+        /// phi(x) = phi(x_s) + L tanh(d / L) dphi/dn(x_s), with the foot point x_s on the solid surface, the depth d and the normal n of the solid
+        /// level set, and L = this value. Value and normal derivative are continuous across the solid surface; for d &gt;&gt; L the change saturates.
+        /// Near the contact line, the normal derivative of the contact-line cells is used, the zero contour continues the interface straight
+        /// over the depth of one cell (so the contact-line cell sees a straight interface and the GNBC the right angle) and then turns towards
+        /// the solid normal (bending length min(L, h tan(alpha)), C1, no kink);
+        /// this continuation of the liquid-gas interface is the only zero set in the solid (no islands or strips).
+        /// Fluid cells are not changed; in cells cut by the solid surface (including the contact-line cells) only the solid part is re-defined,
+        /// the fluid part and the liquid-gas interface in it are kept. Sets
+        /// <see cref="BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater.LevelSetUpdater.SingleLevelSetUpdater.ProjectOnFullNearBand"/>
+        /// for the fluid level set.
+        /// Without it, the level set inside the solid is only advected and accumulates folds, islands and zero contours along the bottom of the
+        /// solid layer, which led to degenerate double-cut cells and aborts ("unable to compute change-of-basis", 2026-11-14; a velocity
+        /// extension constant along the solid normals was tried as well and did not help).
+        /// A reasonable value is a few times the cell size at the contact line (0.05 = 3 to 4 cells of the finest level in the 2D droplet tests).
+        /// Default 0 (off).
+        /// </summary>
+        [DataMember]
+        public double FluidLevelSetC1ExtensionDepth = 0.0;
 
         /// <summary>
         /// Only with <see cref="UseSolidSurfaceTension"/>: filter for the curvature of the solid surface (level set 1) in the traction jump

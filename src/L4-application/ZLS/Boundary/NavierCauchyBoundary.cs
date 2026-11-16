@@ -24,7 +24,7 @@ namespace ZwoLevelSetSolver.Boundary {
         /// </param>
         public NavierCauchyBoundary(string fluidSpecies, string solidSpecies, int d, int D,
             Solid material, double rho_fluid, double viscosity, double sliplength, double sigmaSolid = 0.0,
-            NavierSlipFormulation navierSlipFormulation = NavierSlipFormulation.ResidualPenalty) {
+            NavierSlipFormulation navierSlipFormulation = NavierSlipFormulation.NitscheRobin) {
 
             codomainName = BoSSS.Solution.NSECommon.EquationNames.MomentumEquationComponent(d);
             this.fluidSpecies = fluidSpecies;

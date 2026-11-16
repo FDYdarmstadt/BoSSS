@@ -224,7 +224,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// <summary>
         /// Same as <see cref="FluidSolidTaylorCouetteNavierSlip_ErrorReport_Diagnostic_FixedInterface"/>, but with the
         /// Nitsche-type discretization of the Navier-slip condition, <see cref="NavierSlipFormulation.NitscheRobin"/>
-        /// (not the default; the default is <see cref="NavierSlipFormulation.ResidualPenalty"/>).
+        /// (the default of ZLS_Control since 2026-11-14; ErrorReport uses <see cref="NavierSlipFormulation.ResidualPenalty"/> unless told otherwise).
         /// </summary>
         //[Test] // diagnostic, reporting only (no gate), expensive; see .agent/miao/navier-slip-taylor-couette; the gated tests are Exact_P1..P3
         public static void FluidSolidTaylorCouetteNavierSlip_ErrorReport_NitscheRobin_FixedInterface([Values(3, 4, 5, 6, 7)] int h, [Values(1, 2, 3)] int p, [Values(0.05, 0.5, 5.0)] double slipLength) {
@@ -413,7 +413,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// Convergence of <see cref="FSTC.SmallCircleNavierSlip"/> against the exact solution, with a gate on the slopes:
         /// configuration of the droplet simulations (<see cref="ViscosityMode.FullySymmetric"/>), Navier-slip condition
         /// discretized by <see cref="NavierSlipFormulation.NitscheRobin"/>, fluid-solid interface kept fixed.
-        /// (With the default, <see cref="NavierSlipFormulation.ResidualPenalty"/>, the order of the velocity is about p, not p + 1,
+        /// (With <see cref="NavierSlipFormulation.ResidualPenalty"/>, the default until 2026-11-14, the order of the velocity is about p, not p + 1,
         /// and the run with moving interface fails on the finest mesh; see .agent/miao/navier-slip-taylor-couette/FINDINGS.md.)
         /// </summary>
         public static void Exact(int p = 2) {

@@ -22,7 +22,13 @@ namespace ZwoLevelSetSolver.ContactLine {
         /// if false, the forces on the solid (C) are left out here, because they are applied distributed over a band
         /// by <see cref="DistributedContactLineForce"/>; the compensation on the fluids (A, B) stays at the line
         /// </param>
-        public EquilibriumContactLine(int d, int D, double beta, double theta, double sigma_AC = 0.0, double sigma_BC = 0.0, bool solidForcesAtLine = true) {
+        /// <param name="gnbcReactionSigma">
+        /// if non-zero (and <paramref name="solidForcesAtLine"/>): sigma_AB of the GNBC, whose reaction is applied to the solid at the line
+        /// (<see cref="GNBCReactionContactLineForm"/>, <see cref="ZLS_Control.GNBCReactionOnSolid"/>); 0 (default): no reaction
+        /// </param>
+        /// <param name="gnbcThetaE">static contact angle of the GNBC (radians), only used with <paramref name="gnbcReactionSigma"/></param>
+        public EquilibriumContactLine(int d, int D, double beta, double theta, double sigma_AC = 0.0, double sigma_BC = 0.0, bool solidForcesAtLine = true,
+            double gnbcReactionSigma = 0.0, double gnbcThetaE = 0.0) {
             codomainName = BoSSS.Solution.NSECommon.EquationNames.MomentumEquationComponent(d);
             AddContactLineComponent(new LaplaceBeltramiEquilibriumForm(d, D, -1, "A"));
             AddContactLineComponent(new LaplaceBeltramiEquilibriumForm(d, D, -1, "B"));
@@ -34,6 +40,8 @@ namespace ZwoLevelSetSolver.ContactLine {
                 AddContactLineComponent(new LaplaceBeltramiEquilibriumForm(d, D, 2, "C"));
                 if(sigma_AC != sigma_BC)
                     AddContactLineComponent(new SolidSurfaceTensionContactLineForm(d, D, sigma_AC, sigma_BC));
+                if(gnbcReactionSigma != 0.0)
+                    AddContactLineComponent(new GNBCReactionContactLineForm(d, D, gnbcReactionSigma, gnbcThetaE));
             }
 
             AddVariableNames(BoSSS.Solution.NSECommon.VariableNames.VelocityVector(D));
