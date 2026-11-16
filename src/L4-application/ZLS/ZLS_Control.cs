@@ -176,6 +176,21 @@ namespace ZwoLevelSetSolver {
         public bool GNBCReactionOnSolid = false;
 
         /// <summary>
+        /// Only with <see cref="ContactLineForceWidth"/> &gt; 0, <see cref="NavierSlipFormulation"/> = <see cref="NavierSlipFormulation.NitscheRobin"/>
+        /// and a positive, finite slip length: if true, the tangential part of the contact-line band force is tested such that it acts on the solid
+        /// (<see cref="ContactLine.DistributedContactLineForceForm"/>, remarks).
+        /// <see cref="Boundary.NavierSlipNitscheRobinForm"/> forms the residual of the Navier-slip condition with the average traction of fluid and solid,
+        /// which is consistent only without a tangential surface force on the solid surface. The band force is such a force (its tangential part is
+        /// sigma_AB (cos theta_Y - cos theta_e) with <see cref="GNBCReactionOnSolid"/>, otherwise (sigma_BC - sigma_AC) - sigma_AB cos theta); without the
+        /// correction, in the friction limit (slip length much larger than the cell size over (p+1)^2) half of it acts on the fluid in the band,
+        /// independent of the mesh size. <see cref="NavierSlipFormulation.ResidualPenalty"/> uses the traction of the fluid and needs no correction.
+        /// Default true (since 2026-11-16; before, the band force was always tested with the average of the fluid and solid test functions);
+        /// false only for comparison with older runs.
+        /// </summary>
+        [DataMember]
+        public bool ContactLineBandNitscheRobinCorrection = true;
+
+        /// <summary>
         /// Only with <c>Option_LevelSetEvolution = StokesExtension</c>: if positive, the fluid level set (level set 0) is re-defined inside the solid
         /// after each level-set step as a smooth continuation from the solid surface (<see cref="ContactLine.SolidRegionLevelSetC1Extension"/>):
         /// phi(x) = phi(x_s) + L tanh(d / L) dphi/dn(x_s), with the foot point x_s on the solid surface, the depth d and the normal n of the solid

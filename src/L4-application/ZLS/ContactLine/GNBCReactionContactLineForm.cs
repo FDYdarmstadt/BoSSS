@@ -44,10 +44,17 @@ namespace ZwoLevelSetSolver.ContactLine {
         /// (convention of the contact-line forms: form = -F * V, here F = sigma (cos theta - cos theta_e) t_s on the solid).
         /// </summary>
         internal static double Integrand(Vector nF, Vector nC, int d, double sigma, double cosThetaE) {
+            return IntegrandVector(nF, nC, sigma, cosThetaE)[d];
+        }
+
+        /// <summary>
+        /// All components of <see cref="Integrand(Vector, Vector, int, double, double)"/>: -sigma (cos theta - cos theta_e) t_s.
+        /// </summary>
+        internal static Vector IntegrandVector(Vector nF, Vector nC, double sigma, double cosThetaE) {
             Vector mu = SurfaceUtilities.Tangent(nF, nC);  // conormal of the A-B interface (solid normal projected onto the A-B interface)
             Vector t_s = SurfaceUtilities.Tangent(nC, nF); // fluid normal projected onto the solid surface: from the A side to the B side
             double cosTheta = mu * t_s;
-            return -sigma * (cosTheta - cosThetaE) * t_s[d];
+            return (-sigma * (cosTheta - cosThetaE)) * t_s;
         }
     }
 }

@@ -235,6 +235,23 @@ namespace ZwoLevelSetSolver {
                         Console.WriteLine($"WARNING: GNBCReactionOnSolid is set, but the GNBC is inactive (IBM_BoundaryType = {config.dntParams.IBM_BoundaryType}): no effect.");
                 }
 
+                // correction of the band force for the Nitsche-Robin discretization of the Navier slip (optional, see ZLS_Control.ContactLineBandNitscheRobinCorrection)
+                bool robinCorrection = distributed && Control.ContactLineBandNitscheRobinCorrection && Control.NavierSlipFormulation == NavierSlipFormulation.NitscheRobin;
+                double robinSlipLengthA = (robinCorrection && slipLengthA > 0.0 && !double.IsInfinity(slipLengthA)) ? slipLengthA : 0.0;
+                double robinSlipLengthB = (robinCorrection && slipLengthB > 0.0 && !double.IsInfinity(slipLengthB)) ? slipLengthB : 0.0;
+                // (default true, so only reported where it has an effect, or where it was switched off although it would have one)
+                if((robinSlipLengthA > 0.0 || robinSlipLengthB > 0.0) && PrintBandRobinCorrectionOnlyOnce) {
+                    PrintBandRobinCorrectionOnlyOnce = false;
+                    Console.WriteLine($"Nitsche-Robin correction of the contact-line band force: tangential part acts on the solid "
+                        + $"(slip lengths A: {robinSlipLengthA}, B: {robinSlipLengthB}; 0 = no correction).");
+                }
+                if(distributed && !Control.ContactLineBandNitscheRobinCorrection && Control.NavierSlipFormulation == NavierSlipFormulation.NitscheRobin
+                    && navierSlip && PrintBandRobinCorrectionOnlyOnce) {
+                    PrintBandRobinCorrectionOnlyOnce = false;
+                    Console.WriteLine($"WARNING: {nameof(ZLS_Control.ContactLineBandNitscheRobinCorrection)} is switched off: with the Nitsche-Robin slip, "
+                        + "about half of the tangential contact-line band force acts on the fluid instead of the solid (for comparison with older runs only).");
+                }
+
                 for(int d = 0; d < D; ++d) {
                     if(solidLineForce)
                         opFactory.AddEquation(new EquilibriumContactLine(d, D, config.physParams.betaL, config.physParams.theta_e, sigma_AC, sigma_BC, solidForcesAtLine: !distributed,
@@ -244,8 +261,10 @@ namespace ZwoLevelSetSolver {
                             gnbcReactionSigma: gnbcReactionSigma, gnbcThetaE: gnbcThetaE));
                     if(distributed) {
                         double sigmaDiff = solidLineForce ? sigma_BC - sigma_AC : 0.0;
-                        opFactory.AddEquation(new DistributedContactLineForce("A", d, D, config.physParams.Sigma, sigmaDiff, clWidth, gnbcReactionSigma, gnbcThetaE));
-                        opFactory.AddEquation(new DistributedContactLineForce("B", d, D, config.physParams.Sigma, sigmaDiff, clWidth, gnbcReactionSigma, gnbcThetaE));
+                        opFactory.AddEquation(new DistributedContactLineForce("A", d, D, config.physParams.Sigma, sigmaDiff, clWidth, gnbcReactionSigma, gnbcThetaE,
+                            robinSlipLengthA, config.physParams.mu_A, Control.Material.Viscosity));
+                        opFactory.AddEquation(new DistributedContactLineForce("B", d, D, config.physParams.Sigma, sigmaDiff, clWidth, gnbcReactionSigma, gnbcThetaE,
+                            robinSlipLengthB, config.physParams.mu_B, Control.Material.Viscosity));
                     }
                     //opFactory.AddEquation(new EquilibriumContactLine1(d, D, config.physParams.betaL, config.physParams.theta_e));
                     // surface tension on IBM
@@ -309,6 +328,8 @@ namespace ZwoLevelSetSolver {
         bool PrintContactLineForceWidthOnlyOnce = true;
 
         bool PrintGNBCReactionOnlyOnce = true;
+
+        bool PrintBandRobinCorrectionOnlyOnce = true;
 
         bool PrintNavierSlipFormulationOnlyOnce = true;
 
