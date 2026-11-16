@@ -14,9 +14,9 @@ using NUnit.Framework;
 namespace BoSSS.Application.CurvedElementTests {
 
     /// <summary>
-    /// Cut-cell (XDG) quadrature on nonlinear cells, on the grids of <see cref="CurvedWedgeHelpers.CreateGrid"/>:
-    /// integrals over both phases, over the interface and the lengths of the edges in both phases,
-    /// for circular interfaces where these are known exactly.
+    /// Cut-cell (XDG) quadrature on nonlinear cells, on the grids of <see cref="CurvedWedgeHelpers.CreateGrid"/> and <see cref="CurvedWedgeHelpers.CreateGrid3D"/>:
+    /// integrals over both phases, over the interface and the lengths (areas in 3D) of the edges in both phases,
+    /// for circular and cylindrical interfaces where these are known exactly.
     /// </summary>
     [TestFixture]
     public static class CurvedCutCellTests {
@@ -50,13 +50,30 @@ namespace BoSSS.Application.CurvedElementTests {
         }
 
         /// <summary>
-        /// integrands, as functions of the physical coordinates;
+        /// 3D version of <see cref="CutCellQuadratureOnCurvedGrids"/>, on the cylinder wedge of <see cref="CurvedWedgeHelpers.CreateGrid3D"/>
+        /// (here, the edges are the faces of the cells, i.e. their areas are checked):
+        /// concentric cylinder (level-set degree 2), where the interface is a surface of constant reference coordinate in every cut cell,
+        /// for two grid resolutions; only in Release, since the 3D Saye rules are expensive.
+        /// </summary>
+#if !DEBUG
+        [Test]
+#endif
+        public static void CutCellQuadratureOnCurvedGrids3D() {
+            var failures = new List<string>();
+            foreach(int resolution in new[] { 1, 2 })
+                RunCase(ConcentricCylinderOnWedge3D(resolution), 2, failures);
+
+            Assert.IsEmpty(failures, string.Join(System.Environment.NewLine, failures));
+        }
+
+        /// <summary>
+        /// integrands, as functions of the physical coordinates (x, y, z), z = 0 in 2D;
         /// the non-constant ones also check the positions of the quadrature nodes, not only the sum of the weights
         /// </summary>
-        static readonly (string Name, Func<double, double, double> f)[] Integrands = new (string, Func<double, double, double>)[] {
-            ("1", (x, y) => 1.0),
-            ("x", (x, y) => x),
-            ("x^2", (x, y) => x * x)
+        static readonly (string Name, Func<double, double, double, double> f)[] Integrands = new (string, Func<double, double, double, double>)[] {
+            ("1", (x, y, z) => 1.0),
+            ("x", (x, y, z) => x),
+            ("x^2", (x, y, z) => x * x)
         };
 
         /// <summary>
@@ -65,7 +82,8 @@ namespace BoSSS.Application.CurvedElementTests {
         class CutCellCase {
             public string Name;
             public GridCommons Grid;
-            public Func<double, double, double> LevelSet;
+            /// <summary> level set as function of (x, y, z), z = 0 in 2D </summary>
+            public Func<double, double, double, double> LevelSet;
 
             /// <summary> exact integrals over phase A, for each of the <see cref="Integrands"/> </summary>
             public double[] VolumeA;
@@ -74,9 +92,9 @@ namespace BoSSS.Application.CurvedElementTests {
             /// <summary> exact integrals over the interface, for each of the <see cref="Integrands"/> </summary>
             public double[] Interface;
 
-            /// <summary> exact total length of the edges in phase A </summary>
+            /// <summary> exact total length (area in 3D) of the edges in phase A </summary>
             public double EdgesA;
-            /// <summary> exact total length of the edges in phase B </summary>
+            /// <summary> exact total length (area in 3D) of the edges in phase B </summary>
             public double EdgesB;
         }
 
@@ -98,7 +116,7 @@ namespace BoSSS.Application.CurvedElementTests {
             return new CutCellCase() {
                 Name = $"concentric circle on periodic wedge, resolution {resolution}",
                 Grid = CurvedWedgeHelpers.CreateGrid(resolution),
-                LevelSet = (x, y) => x * x + y * y - R * R,
+                LevelSet = (x, y, z) => x * x + y * y - R * R,
                 VolumeA = new[] {
                     0.5 * Theta * (R * R - r_i * r_i),
                     (Math.Pow(R, 3) - Math.Pow(r_i, 3)) / 3 * Math.Sin(Theta),
@@ -149,7 +167,7 @@ namespace BoSSS.Application.CurvedElementTests {
             return new CutCellCase() {
                 Name = $"off-center circle on full ring, resolution {resolution}",
                 Grid = CurvedWedgeHelpers.CreateGrid(resolution, fullRing: true),
-                LevelSet = (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) - rho * rho,
+                LevelSet = (x, y, z) => (x - cx) * (x - cx) + (y - cy) * (y - cy) - rho * rho,
                 VolumeA = new[] {
                     Math.PI * rho * rho,
                     Math.PI * rho * rho * cx,
@@ -167,6 +185,32 @@ namespace BoSSS.Application.CurvedElementTests {
             };
         }
 
+        // height of the cylinder wedge of CurvedWedgeHelpers.CreateGrid3D (periodic in z); same angle as the 2D wedge
+        const double Lz = 1.0;
+
+        /// <summary>
+        /// cylinder wedge (rotationally periodic, periodic in z), with the concentric cylinder r = R as interface (phase A: r &lt; R):
+        /// all values are those of <see cref="ConcentricCircleOnWedge"/> times the height; the faces additionally contain the
+        /// cross sections z = const (4*resolution, the periodic ones counted once), each with the area of the 2D phase
+        /// </summary>
+        static CutCellCase ConcentricCylinderOnWedge3D(int resolution) {
+            CutCellCase c2D = ConcentricCircleOnWedge(resolution); // only for the exact values
+            int NoOfZFaces = 4 * resolution;
+            const double R = 1.4; // must match ConcentricCircleOnWedge
+
+            return new CutCellCase() {
+                Name = $"concentric cylinder on periodic cylinder wedge, resolution {resolution}",
+                Grid = CurvedWedgeHelpers.CreateGrid3D(resolution),
+                LevelSet = (x, y, z) => x * x + y * y - R * R,
+                VolumeA = c2D.VolumeA.Select(v => v * Lz).ToArray(),
+                VolumeB = c2D.VolumeB.Select(v => v * Lz).ToArray(),
+                Interface = c2D.Interface.Select(v => v * Lz).ToArray(),
+                EdgesA = c2D.EdgesA * Lz + NoOfZFaces * c2D.VolumeA[0],
+                EdgesB = c2D.EdgesB * Lz + NoOfZFaces * c2D.VolumeB[0]
+            };
+        }
+
+
         /// <summary>
         /// computes all integrals of one test case with the cut-cell quadrature, prints them and compares them against
         /// - the exact values (relative error) and
@@ -179,12 +223,13 @@ namespace BoSSS.Application.CurvedElementTests {
             const double TolExact = 1.0e-6;
 
             GridData gdat = c.Grid.GridData;
+            int D = gdat.SpatialDimension;
 
             var Phi = new LevelSet(new Basis(gdat, levelSetDegree), "Phi");
             Phi.ProjectField(delegate (MultidimensionalArray X, MultidimensionalArray U) {
                 int K = X.GetLength(0);
                 for(int k = 0; k < K; k++)
-                    U[k] = c.LevelSet(X[k, 0], X[k, 1]);
+                    U[k] = c.LevelSet(X[k, 0], X[k, 1], D > 2 ? X[k, 2] : 0.0);
             });
 
             var lsTrk = new LevelSetTracker(gdat, CutCellQuadratureMethod.Saye, 1, new[] { "A", "B" }, Phi);
@@ -235,17 +280,18 @@ namespace BoSSS.Application.CurvedElementTests {
         /// <summary>
         /// integral of <paramref name="f"/> over the domain of <paramref name="scheme"/>, summed over all processes
         /// </summary>
-        static double CellIntegral(GridData gdat, CellQuadratureScheme scheme, int quadOrder, Func<double, double, double> f) {
+        static double CellIntegral(GridData gdat, CellQuadratureScheme scheme, int quadOrder, Func<double, double, double, double> f) {
+            int D = gdat.SpatialDimension;
             double acc = 0.0;
             CellQuadrature.GetQuadrature(new int[] { 1 }, gdat,
                 scheme.Compile(gdat, quadOrder),
                 delegate (int i0, int Length, QuadRule QR, MultidimensionalArray EvalResult) {
                     int K = QR.NoOfNodes;
-                    var X = MultidimensionalArray.Create(Length, K, gdat.SpatialDimension);
+                    var X = MultidimensionalArray.Create(Length, K, D);
                     gdat.TransformLocal2Global(QR.Nodes, i0, Length, X);
                     for(int i = 0; i < Length; i++) {
                         for(int k = 0; k < K; k++)
-                            EvalResult[i, k, 0] = f(X[i, k, 0], X[i, k, 1]);
+                            EvalResult[i, k, 0] = f(X[i, k, 0], X[i, k, 1], D > 2 ? X[i, k, 2] : 0.0);
                     }
                 },
                 delegate (int i0, int Length, MultidimensionalArray ResultsOfIntegration) {
@@ -259,7 +305,8 @@ namespace BoSSS.Application.CurvedElementTests {
         /// integral of <paramref name="f"/> over the domain of <paramref name="scheme"/>, summed over all processes (inter-process edges counted once);
         /// the physical coordinates of the nodes are taken from the cell on side 0 of the edge (for periodic edges, the coordinates on this side)
         /// </summary>
-        static double EdgeIntegral(GridData gdat, EdgeQuadratureScheme scheme, int quadOrder, Func<double, double, double> f) {
+        static double EdgeIntegral(GridData gdat, EdgeQuadratureScheme scheme, int quadOrder, Func<double, double, double, double> f) {
+            int D = gdat.SpatialDimension;
             int[,] CellIndices = gdat.iGeomEdges.CellIndices;
             int[,] E2C = gdat.iGeomEdges.Edge2CellTrafoIndex;
             double acc = 0.0;
@@ -267,13 +314,13 @@ namespace BoSSS.Application.CurvedElementTests {
                 scheme.Compile(gdat, quadOrder),
                 delegate (int i0, int Length, QuadRule QR, MultidimensionalArray EvalResult) {
                     int K = QR.NoOfNodes;
-                    var X = MultidimensionalArray.Create(1, K, gdat.SpatialDimension);
+                    var X = MultidimensionalArray.Create(1, K, D);
                     for(int i = 0; i < Length; i++) {
                         int iEdge = i0 + i;
                         NodeSet volNodes = QR.Nodes.GetVolumeNodeSet(gdat, E2C[iEdge, 0], false);
                         gdat.TransformLocal2Global(volNodes, CellIndices[iEdge, 0], 1, X);
                         for(int k = 0; k < K; k++)
-                            EvalResult[i, k, 0] = f(X[0, k, 0], X[0, k, 1]);
+                            EvalResult[i, k, 0] = f(X[0, k, 0], X[0, k, 1], D > 2 ? X[0, k, 2] : 0.0);
                     }
                 },
                 delegate (int i0, int Length, MultidimensionalArray ResultsOfIntegration) {
