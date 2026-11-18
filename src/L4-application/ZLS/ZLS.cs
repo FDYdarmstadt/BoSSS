@@ -192,6 +192,21 @@ namespace ZwoLevelSetSolver {
                     + $"Recommended: {nameof(ZLS_Control.NavierSlipFormulation)} = {nameof(NavierSlipFormulation.NitscheRobin)} (the default).");
             }
 
+            // free slip (slip length infinity, i.e. betaS = 0; the default of ZLS_Control is no slip, betaS = infinity): only the normal velocity is coupled (see NavierCauchyBoundary)
+            bool freeSlipA = double.IsPositiveInfinity(slipLengthA), freeSlipB = double.IsPositiveInfinity(slipLengthB);
+            if((freeSlipA || freeSlipB) && PrintFreeSlipOnlyOnce) {
+                PrintFreeSlipOnlyOnce = false;
+                string species = freeSlipA && freeSlipB ? "A and B" : (freeSlipA ? "A" : "B");
+                Console.WriteLine($"NOTE: free slip at the fluid-solid interface for species {species} (betaS = 0; "
+                    + "no slip, the default of ZLS_Control, is betaS = infinity, Navier slip betaS = mu / slip length).");
+                // without a tangential interface term, the tangential condition is the natural condition of the viscous terms of the fluid:
+                // the physical one, P (grad u + grad u^T) n = 0, only for the fully symmetric form (Standard: P (grad u) n = 0, which differs on curved interfaces)
+                if(Control.AdvancedDiscretizationOptions.ViscosityMode != ViscosityMode.FullySymmetric)
+                    Console.WriteLine($"WARNING: free slip with ViscosityMode = {Control.AdvancedDiscretizationOptions.ViscosityMode}: the tangential condition is "
+                        + "P mu (grad u) n = 0 instead of P mu (grad u + grad u^T) n = 0, which differs on curved interfaces. "
+                        + $"Use ViscosityMode = {nameof(ViscosityMode.FullySymmetric)} with free slip.");
+            }
+
             for(int d = 0; d < D; ++d) {
                 opFactory.AddEquation(new Boundary.NavierCauchyBoundary("A", "C", d, D, Control.Material, config.physParams.rho_A, config.physParams.mu_A, config.physParams.mu_A / config.physParams.betaS_A, sigma_AC, Control.NavierSlipFormulation));
                 opFactory.AddEquation(new Boundary.NavierCauchyBoundary("B", "C", d, D, Control.Material, config.physParams.rho_B, config.physParams.mu_B, config.physParams.mu_B / config.physParams.betaS_B, sigma_BC, Control.NavierSlipFormulation));
@@ -235,20 +250,23 @@ namespace ZwoLevelSetSolver {
                         Console.WriteLine($"WARNING: GNBCReactionOnSolid is set, but the GNBC is inactive (IBM_BoundaryType = {config.dntParams.IBM_BoundaryType}): no effect.");
                 }
 
-                // correction of the band force for the Nitsche-Robin discretization of the Navier slip (optional, see ZLS_Control.ContactLineBandNitscheRobinCorrection)
+                // correction of the band force for the Nitsche-Robin discretization of the Navier slip (optional, see ZLS_Control.ContactLineBandNitscheRobinCorrection);
+                // for free slip (slip length +infinity), the tangential part acts on the solid only (s = 1), independent of NavierSlipFormulation
                 bool robinCorrection = distributed && Control.ContactLineBandNitscheRobinCorrection && Control.NavierSlipFormulation == NavierSlipFormulation.NitscheRobin;
-                double robinSlipLengthA = (robinCorrection && slipLengthA > 0.0 && !double.IsInfinity(slipLengthA)) ? slipLengthA : 0.0;
-                double robinSlipLengthB = (robinCorrection && slipLengthB > 0.0 && !double.IsInfinity(slipLengthB)) ? slipLengthB : 0.0;
+                bool freeSlipCorrection = distributed && Control.ContactLineBandNitscheRobinCorrection;
+                double robinSlipLengthA = (robinCorrection && slipLengthA > 0.0 && !double.IsInfinity(slipLengthA)) ? slipLengthA : ((freeSlipCorrection && freeSlipA) ? slipLengthA : 0.0);
+                double robinSlipLengthB = (robinCorrection && slipLengthB > 0.0 && !double.IsInfinity(slipLengthB)) ? slipLengthB : ((freeSlipCorrection && freeSlipB) ? slipLengthB : 0.0);
                 // (default true, so only reported where it has an effect, or where it was switched off although it would have one)
                 if((robinSlipLengthA > 0.0 || robinSlipLengthB > 0.0) && PrintBandRobinCorrectionOnlyOnce) {
                     PrintBandRobinCorrectionOnlyOnce = false;
                     Console.WriteLine($"Nitsche-Robin correction of the contact-line band force: tangential part acts on the solid "
-                        + $"(slip lengths A: {robinSlipLengthA}, B: {robinSlipLengthB}; 0 = no correction).");
+                        + $"(slip lengths A: {robinSlipLengthA}, B: {robinSlipLengthB}; 0 = no correction, infinity = free slip, acts on the solid only).");
                 }
-                if(distributed && !Control.ContactLineBandNitscheRobinCorrection && Control.NavierSlipFormulation == NavierSlipFormulation.NitscheRobin
-                    && navierSlip && PrintBandRobinCorrectionOnlyOnce) {
+                if(distributed && !Control.ContactLineBandNitscheRobinCorrection
+                    && ((Control.NavierSlipFormulation == NavierSlipFormulation.NitscheRobin && navierSlip) || freeSlipA || freeSlipB)
+                    && PrintBandRobinCorrectionOnlyOnce) {
                     PrintBandRobinCorrectionOnlyOnce = false;
-                    Console.WriteLine($"WARNING: {nameof(ZLS_Control.ContactLineBandNitscheRobinCorrection)} is switched off: with the Nitsche-Robin slip, "
+                    Console.WriteLine($"WARNING: {nameof(ZLS_Control.ContactLineBandNitscheRobinCorrection)} is switched off: with the Nitsche-Robin slip or free slip, "
                         + "about half of the tangential contact-line band force acts on the fluid instead of the solid (for comparison with older runs only).");
                 }
 
@@ -332,6 +350,8 @@ namespace ZwoLevelSetSolver {
         bool PrintBandRobinCorrectionOnlyOnce = true;
 
         bool PrintNavierSlipFormulationOnlyOnce = true;
+
+        bool PrintFreeSlipOnlyOnce = true;
 
         /// <summary>
         /// console output for <see cref="ZLS_Control.UseSurfaceTensionsForContactAngle"/>

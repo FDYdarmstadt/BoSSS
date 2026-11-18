@@ -34,6 +34,10 @@ namespace ZwoLevelSetSolver.Tests {
     /// (muA*u'(0) = G*w'(0)) and the two outer BCs (u(H)=UWall, w(-Dp)=0):
     ///   a = UWall/(H+L),  b = a*L,  c = muA*a/G,  d = c*Dp
     /// (L = slip length, G = solid Lame2/shear modulus). The solid velocity is 0, the pressure is 0.
+    ///
+    /// Extensions (2026-11-18, .agent/miao/free-slip-interface): L = infinity (free slip, betaS = 0), and optional body forces
+    /// <see cref="fA"/>, <see cref="fC"/> in x-direction, which make both profiles quadratic: with free slip, both phases are then sheared
+    /// in the bulk while the tangential traction at the interface is zero on both sides.
     /// </summary>
     public class PlanarCouetteNavierSlip : IZLSTest {
 
@@ -65,20 +69,35 @@ namespace ZwoLevelSetSolver.Tests {
         /// </summary>
         public bool noFluid = false;
 
+        /// <summary>
+        /// Body force density (force per volume) in x-direction in the fluid, f_A = rho_A g_A (the control sets the gravity of species A to f_A / rho_A);
+        /// 0 (default): the original linear solution. With f_A != 0 the fluid profile is quadratic: u(y) = -f_A y^2/(2 mu_A) + a y + b
+        /// with a = (UWall + f_A H^2/(2 mu_A))/(H + L), b = a L (exact for p &gt;= 2; the pressure stays zero, since x is periodic).
+        /// </summary>
+        public double fA = 0.0;
+
+        /// <summary>
+        /// Body force density in x-direction in the solid, f_C = rho_C g_C (the control sets the gravity of species C to f_C / rho_C);
+        /// 0 (default): the original linear solution. With f_C != 0: w(y) = -f_C y^2/(2G) + c y + d, c = mu_A a/G, d = c Dp + f_C Dp^2/(2G).
+        /// </summary>
+        public double fC = 0.0;
+
         // Computed properties (not set once in a constructor): slipLength etc. may be changed
         // after construction (slip-length sweep), so these must reflect the current field values.
+        // Free slip (slipLength = infinity): a = 0, b = UWall + f_A H^2/(2 mu_A), c = 0, i.e. zero tangential traction on both sides;
+        // without body forces, u = UWall and w = 0 (all gradients zero).
 
-        /// <summary> fluid velocity gradient du/dy </summary>
-        public double a => UWall / (H + slipLength);
+        /// <summary> fluid velocity gradient du/dy at the interface (y = 0) </summary>
+        public double a => (UWall + fA * H * H / (2 * muA)) / (H + slipLength);
 
         /// <summary> fluid velocity at the interface, i.e. the exact slip velocity (solid velocity is 0) </summary>
-        public double b => a * slipLength;
+        public double b => double.IsPositiveInfinity(slipLength) ? UWall + fA * H * H / (2 * muA) : a * slipLength;
 
-        /// <summary> solid displacement gradient dw/dy </summary>
+        /// <summary> solid displacement gradient dw/dy at the interface (y = 0) </summary>
         public double c => muA * a / G;
 
         /// <summary> solid displacement at the interface </summary>
-        public double d => c * Dp;
+        public double d => c * Dp + fC * Dp * Dp / (2 * G);
 
         public double mu_A => muA;
 
@@ -109,10 +128,10 @@ namespace ZwoLevelSetSolver.Tests {
         public double[] AcceptableResidual => new double[] { 1, 1, 1, 1, 1 };
 
         /// <summary> fluid tangential velocity profile, 0 &lt;= y &lt;= H </summary>
-        public double uA(double y) => a * y + b;
+        public double uA(double y) => -fA * y * y / (2 * muA) + a * y + b;
 
         /// <summary> solid tangential displacement profile, -Dp &lt;= y &lt;= 0 </summary>
-        public double uC(double y) => c * y + d;
+        public double uC(double y) => -fC * y * y / (2 * G) + c * y + d;
 
         public Func<double[], double> GetF(string species, int dd) {
             return (double[] X) => 0.0;

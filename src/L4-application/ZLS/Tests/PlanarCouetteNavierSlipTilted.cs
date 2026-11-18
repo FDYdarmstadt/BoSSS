@@ -64,17 +64,30 @@ namespace ZwoLevelSetSolver.Tests {
         /// <summary> Tilt angle of the interface normal away from (0,1), in radians. </summary>
         public double theta = 20.0 * Math.PI / 180.0;
 
+        /// <summary>
+        /// Body force density in the tangential direction t in the fluid (the control sets the gravity of species A to f_A/rho_A t);
+        /// as <see cref="PlanarCouetteNavierSlip.fA"/>, with y replaced by eta. 0 (default): the original affine solution.
+        /// </summary>
+        public double fA = 0.0;
+
+        /// <summary>
+        /// Body force density in the tangential direction t in the solid (gravity of species C: f_C/rho_C t);
+        /// as <see cref="PlanarCouetteNavierSlip.fC"/>. 0 (default): the original affine solution.
+        /// </summary>
+        public double fC = 0.0;
+
         // Computed properties, not fields set once in a constructor: slipLength/theta may be
         // mutated by a test *after* construction (e.g. to build a no-slip control run on the
         // same class), so these must always reflect the current field values.
-        /// <summary> fluid tangential velocity gradient along the normal coordinate eta </summary>
-        public double a => UWall / (H + slipLength);
+        // Free slip (slipLength = infinity) and body forces: see PlanarCouetteNavierSlip.
+        /// <summary> fluid tangential velocity gradient along the normal coordinate eta, at the interface </summary>
+        public double a => (UWall + fA * H * H / (2 * muA)) / (H + slipLength);
         /// <summary> fluid tangential velocity at the interface, i.e. the exact slip velocity (solid velocity is 0) </summary>
-        public double b => a * slipLength;
-        /// <summary> solid tangential displacement gradient along eta </summary>
+        public double b => double.IsPositiveInfinity(slipLength) ? UWall + fA * H * H / (2 * muA) : a * slipLength;
+        /// <summary> solid tangential displacement gradient along eta, at the interface </summary>
         public double c => muA * a / G;
         /// <summary> solid tangential displacement at the interface </summary>
-        public double d => c * Dp;
+        public double d => c * Dp + fC * Dp * Dp / (2 * G);
 
         /// <summary> interface normal/tangential direction components, exposed for the control file </summary>
         public double nx => Math.Sin(theta);
@@ -114,10 +127,10 @@ namespace ZwoLevelSetSolver.Tests {
         public double Eta(double[] X) => X[0] * nx + X[1] * ny;
 
         /// <summary> fluid tangential-speed profile along the local normal coordinate eta &gt;= 0 </summary>
-        public double uA(double eta) => a * eta + b;
+        public double uA(double eta) => -fA * eta * eta / (2 * muA) + a * eta + b;
 
         /// <summary> solid tangential-speed profile along the local normal coordinate eta &lt;= 0 </summary>
-        public double uC(double eta) => c * eta + d;
+        public double uC(double eta) => -fC * eta * eta / (2 * G) + c * eta + d;
 
         public Func<double[], double> GetF(string species, int dd) {
             return (double[] X) => 0.0;

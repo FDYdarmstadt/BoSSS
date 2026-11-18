@@ -1,5 +1,6 @@
 using BoSSS.Foundation.XDG;
 using BoSSS.Solution.Statistic;
+using BoSSS.Solution.XNSECommon;
 using NUnit.Framework;
 using System;
 using System.Linq;
@@ -147,9 +148,49 @@ namespace ZwoLevelSetSolver.Tests {
             RunOnce(2, h, NoOfTimesteps, 0.1, 1e8, slipLength: slipLength, assertErrors: false, zeroInitial: true, formulation: NavierSlipFormulation.NitscheRobin);
         }
 
+        /// <summary>
+        /// Free slip (slip length infinity, betaS = 0) with body forces in fluid and solid (<see cref="PlanarCouetteNavierSlip.fA"/>, <see cref="PlanarCouetteNavierSlip.fC"/>):
+        /// u(y) = U + f_A (H^2 - y^2)/(2 mu_A), slip velocity u(0) = 2.3; w(y) = f_C (Dp^2 - y^2)/(2G), w(0) = 0.1;
+        /// both phases are sheared in the bulk, the tangential traction at the interface is zero on both sides.
+        /// Steady state in a single step from zero (<see cref="FSTC.SteadyFromZero"/>), so that the tangential condition is not just kept from an exact
+        /// initial value. The exact solution is quadratic, i.e. in the discrete space for p = 2: errors at round-off level.
+        /// See .agent/miao/free-slip-interface.
+        /// </summary>
+#if RELEASE
+        [Test]
+#endif
+        public static void PlanarCouetteFreeSlip_BodyForce_P2() {
+            RunOnce(2, 3, 1, 0.1, 1.0, slipLength: double.PositiveInfinity, formulation: NavierSlipFormulation.NitscheRobin,
+                fA: FreeSlipBodyForceFluid, fC: FreeSlipBodyForceSolid, steadyFromZero: true, maxL2Error: 1e-10);
+        }
+
+        /// <summary> force density in the fluid for <see cref="PlanarCouetteFreeSlip_BodyForce_P2"/> (gravity 0.1 with rho_A = 1.3) </summary>
+        public const double FreeSlipBodyForceFluid = 0.13;
+
+        /// <summary> force density in the solid for <see cref="PlanarCouetteFreeSlip_BodyForce_P2"/> (gravity 5 with rho_C = 0.1) </summary>
+        public const double FreeSlipBodyForceSolid = 0.5;
+
+        /// <summary>
+        /// Diagnostic for .agent/miao/free-slip-interface, reporting only (line 'PLANAR-RESULT'):
+        /// the body-force case of <see cref="PlanarCouetteFreeSlip_BodyForce_P2"/>, steady from zero, for free slip (l = infinity) and for
+        /// Navier slip with large slip lengths (Nitsche-Robin), which approaches free slip, and without body forces (uniform flow, u = U, w = 0).
+        /// </summary>
+        //[Test] // diagnostic, reporting only (no gate)
+        public static void PlanarCouetteFreeSlip_Report([Values(double.PositiveInfinity, 1e2, 1e4, 1e6)] double slipLength, [Values(2, 3, 4)] int h, [Values(true, false)] bool bodyForce) {
+            RunOnce(2, h, 1, 0.1, 1.0, slipLength: slipLength, formulation: NavierSlipFormulation.NitscheRobin,
+                fA: bodyForce ? FreeSlipBodyForceFluid : 0.0, fC: bodyForce ? FreeSlipBodyForceSolid : 0.0, steadyFromZero: true, assertErrors: false);
+        }
+
+        /// <param name="fA">body force density in x-direction in the fluid, see <see cref="PlanarCouetteNavierSlip.fA"/></param>
+        /// <param name="fC">body force density in x-direction in the solid, see <see cref="PlanarCouetteNavierSlip.fC"/></param>
+        /// <param name="steadyFromZero">
+        /// steady state in a single step, starting from zero (<see cref="FSTC.SteadyFromZero"/>); <paramref name="NoOfTimesteps"/> and <paramref name="dt"/> are ignored
+        /// </param>
+        /// <param name="maxL2Error">threshold for all L2 errors (with <paramref name="assertErrors"/>)</param>
         public static PlanarCouetteRunResult RunOnce(int p, int h, int NoOfTimesteps, double BeamDensity, double dt,
             bool noSolid = false, bool noFluid = false, double? slipLength = null, bool assertErrors = true, bool zeroInitial = false,
-            NavierSlipFormulation formulation = NavierSlipFormulation.ResidualPenalty) {
+            NavierSlipFormulation formulation = NavierSlipFormulation.ResidualPenalty,
+            double fA = 0.0, double fC = 0.0, bool steadyFromZero = false, double maxL2Error = 1e-3) {
             BoSSS.Solution.Application.DeleteOldPlotFiles();
 
             var tst = new PlanarCouetteNavierSlip();
@@ -157,8 +198,20 @@ namespace ZwoLevelSetSolver.Tests {
             tst.noFluid = noFluid;
             if(slipLength.HasValue)
                 tst.slipLength = slipLength.Value;
+            tst.fA = fA;
+            tst.fC = fC;
             var C = ZwoLevelSetSolver.Tests.FSTC.PlanarCouetteNavierSlip(tst, p, h, BeamDensity, NoOfTimesteps, dt);
             C.NavierSlipFormulation = formulation;
+            if(double.IsPositiveInfinity(tst.slipLength)) {
+                // free slip: the tangential condition is the natural condition of the viscous terms, physical only with the fully symmetric form
+                // (on this flat interface, both forms give the same condition, but ZLS warns otherwise)
+                C.AdvancedDiscretizationOptions.ViscosityMode = ViscosityMode.FullySymmetric;
+            }
+            if(steadyFromZero) {
+                ZwoLevelSetSolver.Tests.FSTC.SteadyFromZero(C, tst.SpatialDimension);
+                NoOfTimesteps = C.NoOfTimesteps;
+                dt = double.PositiveInfinity;
+            }
             if(zeroInitial) {
                 foreach(var spc in new[] { "A", "B", "C" }) {
                     for(int dd = 0; dd < tst.SpatialDimension; dd++) {
@@ -172,7 +225,8 @@ namespace ZwoLevelSetSolver.Tests {
 
             string name = $"PlanarCouetteNavierSlip(p={p},h={h},steps={NoOfTimesteps},rhoC={BeamDensity},dt={dt},l={tst.slipLength}"
                 + (noSolid ? ",noSolid" : "") + (noFluid ? ",noFluid" : "") + (zeroInitial ? ",zeroInitial" : "")
-                + (formulation != NavierSlipFormulation.ResidualPenalty ? $",form={formulation}" : "") + ")";
+                + (formulation != NavierSlipFormulation.ResidualPenalty ? $",form={formulation}" : "")
+                + (fA != 0.0 || fC != 0.0 ? $",fA={fA},fC={fC}" : "") + (steadyFromZero ? ",steadyFromZero" : "") + ")";
             Console.WriteLine($"{name}: exact solution a = {tst.a:R}, b = {tst.b:R}, c = {tst.c:R}, d = {tst.d:R}");
 
             using(var solver = new ZLS()) {
@@ -222,7 +276,7 @@ namespace ZwoLevelSetSolver.Tests {
                 // anything above this indicates a real defect in the flat-interface Navier-slip weak form.
                 if(assertErrors) {
                     for(int i = 0; i < R.L2Errors.Length; i++) {
-                        Assert.Less(R.L2Errors[i], 1e-3, $"L2 error of '{PlanarCouetteRunResult.L2ErrorNames[i]}' is much larger than expected for an exactly-representable linear solution.");
+                        Assert.Less(R.L2Errors[i], maxL2Error, $"L2 error of '{PlanarCouetteRunResult.L2ErrorNames[i]}' is much larger than expected for an exactly-representable solution.");
                     }
                 }
 

@@ -338,7 +338,8 @@ namespace ZwoLevelSetSolver.Tests {
 
                     slips.Add(slip);
                     shearRates.Add(-tSn);
-                    residuals.Add(slip + slipLength * tSn);
+                    // Navier-slip residual; for free slip (l = infinity), the residual of the condition t.(grad u + grad u^T) n = 0
+                    residuals.Add(double.IsPositiveInfinity(slipLength) ? tSn : slip + slipLength * tSn);
                 }
 
                 R.SlipComputed = slips.Average();

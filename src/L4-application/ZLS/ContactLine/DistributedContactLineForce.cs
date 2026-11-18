@@ -25,7 +25,7 @@ namespace ZwoLevelSetSolver.ContactLine {
     /// (<see cref="ZLS_Control.GNBCReactionOnSolid"/>, <see cref="GNBCReactionContactLineForm"/>).
     /// The weight integrates to one across the band, so the total force per unit length of contact line is unchanged.
     /// One instance per fluid-solid pair (A-C and B-C), since the band crosses the contact line.
-    /// Optionally, with the Navier-slip condition discretized by <see cref="Boundary.NavierSlipNitscheRobinForm"/>, the tangential part
+    /// Optionally, with the Navier-slip condition discretized by <see cref="Boundary.NavierSlipNitscheRobinForm"/> or with free slip, the tangential part
     /// is tested such that the band force acts on the solid (<see cref="ZLS_Control.ContactLineBandNitscheRobinCorrection"/>,
     /// see <see cref="DistributedContactLineForceForm"/>).
     /// </summary>
@@ -45,6 +45,7 @@ namespace ZwoLevelSetSolver.ContactLine {
         /// <param name="robinSlipLength">
         /// if positive (and finite): slip length l of <paramref name="fluidSpecies"/> at the solid surface, for the correction of the
         /// Nitsche-Robin discretization of the Navier-slip condition (<see cref="ZLS_Control.ContactLineBandNitscheRobinCorrection"/>);
+        /// +infinity: free slip, the tangential part of the band force acts on the solid only (see <see cref="DistributedContactLineForceForm"/>);
         /// 0 (default): no correction
         /// </param>
         /// <param name="fluidViscosity">viscosity of <paramref name="fluidSpecies"/>, only used with <paramref name="robinSlipLength"/></param>
@@ -86,6 +87,9 @@ namespace ZwoLevelSetSolver.ContactLine {
     /// ((1 - s) v_F + (1 + s) v_C) / 2, s = eta l/(1 + eta l), with the same eta as <see cref="Boundary.NavierSlipNitscheRobinForm"/>:
     /// for l -&gt; 0 (no slip) this is the average, in the friction limit the tangential band force acts on the solid only.
     /// The normal part is not affected (the normal coupling is a penalty of the normal velocity jump).
+    /// Free slip (l = +infinity): the coupling has no tangential term (<see cref="Boundary.NavierCauchyBoundary"/>), so the tangential
+    /// conditions are natural, P sigma_F n = 0 and P sigma_C n = P g: the tangential part must be tested with v_C only, i.e. s = 1,
+    /// which is also the limit of s = eta l/(1 + eta l); without the correction (s = 0), half of P g would act on the fluid.
     /// </remarks>
     class DistributedContactLineForceForm : ILevelSetForm, ISupportsJacobianComponent, ILevelSetEquationComponentCoefficient {
 
@@ -105,19 +109,19 @@ namespace ZwoLevelSetSolver.ContactLine {
 
         /// <param name="robinSlipLength">
         /// if positive: slip length for the correction of the Nitsche-Robin discretization of the Navier-slip condition (see remarks);
-        /// 0: no correction
+        /// +infinity: free slip (s = 1); 0: no correction
         /// </param>
-        /// <param name="fluidViscosity">mu_F, only used with <paramref name="robinSlipLength"/></param>
-        /// <param name="solidViscosity">mu_C, only used with <paramref name="robinSlipLength"/></param>
+        /// <param name="fluidViscosity">mu_F, only used with a finite <paramref name="robinSlipLength"/></param>
+        /// <param name="solidViscosity">mu_C, only used with a finite <paramref name="robinSlipLength"/></param>
         public DistributedContactLineForceForm(string fluidSpecies, string solidSpecies, int d, int D, double sigma_AB, double sigmaDiff, double width,
             double gnbcReactionSigma = 0.0, double gnbcThetaE = 0.0,
             double robinSlipLength = 0.0, double fluidViscosity = 0.0, double solidViscosity = 0.0) {
             if(!(width > 0.0))
                 throw new ArgumentOutOfRangeException(nameof(width), "half-width of the contact-line band must be positive");
             if(robinSlipLength != 0.0) {
-                if(!(robinSlipLength > 0.0) || double.IsInfinity(robinSlipLength))
-                    throw new ArgumentOutOfRangeException(nameof(robinSlipLength), "slip length for the Nitsche-Robin correction must be positive and finite");
-                if(!(fluidViscosity > 0.0))
+                if(!(robinSlipLength > 0.0))
+                    throw new ArgumentOutOfRangeException(nameof(robinSlipLength), "slip length for the Nitsche-Robin correction must be positive (finite: Navier slip, +infinity: free slip)");
+                if(!double.IsPositiveInfinity(robinSlipLength) && !(fluidViscosity > 0.0))
                     throw new ArgumentOutOfRangeException(nameof(fluidViscosity), "fluid viscosity must be positive for the Nitsche-Robin correction");
             }
             this.fluidSpecies = fluidSpecies;
@@ -155,9 +159,12 @@ namespace ZwoLevelSetSolver.ContactLine {
         }
 
         /// <summary>
-        /// s = eta l/(1 + eta l), eta = (mu_max/mu_F) (p+1)^2 / (2 h_C), as in <see cref="Boundary.NavierSlipNitscheRobinForm"/>
+        /// s = eta l/(1 + eta l), eta = (mu_max/mu_F) (p+1)^2 / (2 h_C), as in <see cref="Boundary.NavierSlipNitscheRobinForm"/>;
+        /// s = 1 for free slip (l = +infinity)
         /// </summary>
         double RobinFactor(int jCellIn, int jCellOut) {
+            if(double.IsPositiveInfinity(robinSlipLength))
+                return 1.0;
             double penaltySizeFactor_A = 1.0 / cj[jCellIn];
             double penaltySizeFactor_B = jCellOut >= 0 ? 1.0 / cj[jCellOut] : 0;
             double penaltySizeFactor = Math.Max(penaltySizeFactor_A, penaltySizeFactor_B);

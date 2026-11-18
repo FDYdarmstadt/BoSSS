@@ -131,11 +131,14 @@ namespace ZwoLevelSetSolver.Tests {
         /// and the normal traction balance (Laplace pressure, without and with surface tension of the solid surface);
         /// further, that <see cref="FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly"/> reproduces the coefficients
         /// which were hard-coded in this test (and in <see cref="FSTC.SmallCircleNavierSlip"/>) until 2026-11.
+        /// Includes the free-slip limit, l = infinity (rigid rotation of the fluid; for the symmetric variant, unloaded solid, w = 0),
+        /// and checks that the GradUOnly variant at l = infinity reproduces the data of the former free-slip test (FSTaylorCouetteFreeSlip, removed 2026-11),
+        /// whose solid carried a tangential traction.
         /// </summary>
         [Test]
         public static void FluidSolidTaylorCouetteNavierSlip_ExactSolutionCheck() {
             foreach(var variant in new[] { FSTaylorCouetteNavierSlip.TractionVariant.Symmetric, FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly }) {
-                foreach(double l in new[] { 0.05, 0.5, 5.0 }) {
+                foreach(double l in new[] { 0.05, 0.5, 5.0, double.PositiveInfinity }) {
                     foreach(double R in new[] { double.NaN, 1.0, 1.7 })
                     foreach(double sigmaS in new[] { 0.0, SolidSurfaceTensionForTests }) {
                         var Tst = new FSTaylorCouetteNavierSlip(variant, l, R, sigmaS);
@@ -167,6 +170,24 @@ namespace ZwoLevelSetSolver.Tests {
                 Assert.LessOrEqual(Math.Abs(B1 - (-0.715236770430651)), 1e-14);
                 Assert.LessOrEqual(Math.Abs(A2 - 0.078355507813557), 1e-14);
                 Assert.LessOrEqual(Math.Abs(B2 - (-0.019588876953389)), 1e-14);
+            }
+
+            {
+                // free slip: rigid rotation of the fluid, unloaded solid
+                var Tst = new FSTaylorCouetteNavierSlip(FSTaylorCouetteNavierSlip.TractionVariant.Symmetric, double.PositiveInfinity);
+                var (A1, B1, A2, B2) = Tst.Coefficients;
+                Assert.LessOrEqual(Math.Abs(A1 - 0.5), 1e-15);
+                Assert.AreEqual(0.0, B1);
+                Assert.AreEqual(0.0, A2);
+                Assert.AreEqual(0.0, B2);
+                Assert.LessOrEqual(Math.Abs(Tst.ExactSlipVelocity - 0.5 * Tst.InterfaceRadius), 1e-15);
+
+                // the data of the former free-slip test (FSTaylorCouetteFreeSlip, FSTC.SmallCircleFreeSlip; removed 2026-11) are the GradUOnly variant at l = infinity
+                (A1, B1, A2, B2) = (new FSTaylorCouetteNavierSlip(FSTaylorCouetteNavierSlip.TractionVariant.GradUOnly, double.PositiveInfinity)).Coefficients;
+                Assert.LessOrEqual(Math.Abs(A1 - 0.5), 1e-15);
+                Assert.AreEqual(0.0, B1);
+                Assert.LessOrEqual(Math.Abs(A2 - 0.036642135623731), 1e-14);
+                Assert.LessOrEqual(Math.Abs(B2 - (-0.009160533905933)), 1e-14);
             }
         }
 
@@ -264,7 +285,7 @@ namespace ZwoLevelSetSolver.Tests {
         /// and <paramref name="NoOfTimesteps"/>, <paramref name="dt"/> and <paramref name="fixedInterface"/> are ignored (the interface is fixed);
         /// otherwise time stepping from the exact solution (<see cref="FSTC.SmallCircleNavierSlip"/>)
         /// </param>
-        static PlanarCouetteRunResult ErrorReport(int h, bool fixedInterface,
+        internal static PlanarCouetteRunResult ErrorReport(int h, bool fixedInterface,
             FSTaylorCouetteNavierSlip.TractionVariant exactSolution = FSTaylorCouetteNavierSlip.TractionVariant.Symmetric, ViscosityMode? viscosityMode = null,
             int p = 2, double slipLength = 0.5, double interfaceRadius = double.NaN,
             int NoOfTimesteps = 20, double dt = 1.0, double agglomerationThreshold = 0.2, int NoOfProbePoints = 360,

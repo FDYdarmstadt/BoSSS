@@ -64,7 +64,13 @@ namespace ZwoLevelSetSolver.Tests {
         /// ctor
         /// </summary>
         /// <param name="variant">see <see cref="TractionVariant"/></param>
-        /// <param name="slipLength">Navier slip length l</param>
+        /// <param name="slipLength">
+        /// Navier slip length l, positive; +infinity: free slip (the control sets betaS = mu/l = 0);
+        /// then, for <see cref="TractionVariant.Symmetric"/>, the fluid rotates rigidly (B1 = 0, u(R) = 0.677) and the solid is unloaded (w = 0).
+        /// With <see cref="TractionVariant.GradUOnly"/>, l = infinity gives the coefficients of the former free-slip test (FSTaylorCouetteFreeSlip, removed 2026-11),
+        /// in which the solid carries the tangential traction mu_A u'(R) = 0.1: that is not a free-slip solution for any viscosity mode
+        /// (with <see cref="ViscosityMode.Standard"/>, free slip would mean u'(R) = 0).
+        /// </param>
         /// <param name="interfaceRadius">radius R of the fluid-solid interface; if NaN, 1 + sqrt(2)/4</param>
         /// <param name="solidSurfaceTension">surface tension sigma_s of the fluid-solid interface (solid surface tension), see <see cref="SolidSurfaceTension"/></param>
         public FSTaylorCouetteNavierSlip(TractionVariant variant = TractionVariant.Symmetric, double slipLength = 0.5, double interfaceRadius = double.NaN, double solidSurfaceTension = 0.0) {
@@ -203,10 +209,11 @@ namespace ZwoLevelSetSolver.Tests {
                     throw new ArgumentOutOfRangeException("solid surface tension must be finite");
                 if(!(Ri < R && R < Ra))
                     throw new ArgumentOutOfRangeException("interface radius out of range");
-                if(!(l > 0) || l.IsNaNorInf())
-                    throw new ArgumentOutOfRangeException("slip length must be positive and finite");
+                if(!(l > 0) || double.IsNaN(l))
+                    throw new ArgumentOutOfRangeException("slip length must be positive (+infinity: free slip)");
 
-                // fluid: u(Ra) = Ua  and  u(R) = l (u' - u/r)(R) = -2 l B1 / R^2
+                // fluid: u(Ra) = Ua  and  u(R) = l (u' - u/r)(R) = -2 l B1 / R^2;
+                // l = infinity (free slip): B1 = -0, i.e. (u' - u/r)(R) = 0, rigid rotation
                 B1 = -(Ua / Ra) * R / (1 / R - R / (Ra * Ra) + 2 * l / (R * R));
                 A1 = (Ua - B1 / Ra) / Ra;
 
@@ -384,7 +391,7 @@ namespace ZwoLevelSetSolver.Tests {
 
         /// <summary>
         /// Residuals of the conditions which define the exact solution (all should be at round-off level):
-        /// u(Ra) - Ua, w(Ri), Navier-slip condition u(R) - l (u' - u/r)(R),
+        /// u(Ra) - Ua, w(Ri), Navier-slip condition u(R) - l (u' - u/r)(R) (for l = infinity, free slip: (u' - u/r)(R)),
         /// balance of the tangential traction at r = R for <see cref="TractionVariant.Symmetric"/> and for <see cref="TractionVariant.GradUOnly"/>
         /// (only the one which corresponds to <see cref="Variant"/> vanishes), p_A(R),
         /// and the balance of the normal traction at r = R, p_C(R) - p_A(R) - sigma_s / R (the normal viscous and elastic stresses vanish).
@@ -396,7 +403,7 @@ namespace ZwoLevelSetSolver.Tests {
             return (
                 exS.vA(exS.Ra) - exS.Ua,
                 exS.uC(exS.Ri),
-                exS.vA(R) - exS.l * shearRate,
+                double.IsPositiveInfinity(exS.l) ? shearRate : exS.vA(R) - exS.l * shearRate,
                 exS.muA * shearRate - solidTraction,
                 exS.muA * exS.dvA(R) - solidTraction,
                 exS.pA(R),

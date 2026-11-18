@@ -114,7 +114,9 @@ namespace ZwoLevelSetSolver {
 
         /// <summary>
         /// Discretization of the Navier-slip condition at the fluid-solid interface; only relevant for a positive and finite slip length
-        /// (<see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_A"/>, <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_B"/>).
+        /// (<see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_A"/>, <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_B"/>;
+        /// slip length mu/betaS: betaS = infinity (default, see <see cref="ZLS_Control()"/>) no slip, betaS = 0 free slip, which is the limit of <see cref="NavierSlipFormulation.NitscheRobin"/>
+        /// for an infinite slip length and does not depend on this setting).
         /// Default <see cref="NavierSlipFormulation.NitscheRobin"/> (since 2026-11-14; before: <see cref="NavierSlipFormulation.ResidualPenalty"/>,
         /// with which a contact line driven by the GNBC moves several times too slowly).
         /// </summary>
@@ -184,6 +186,8 @@ namespace ZwoLevelSetSolver {
         /// sigma_AB (cos theta_Y - cos theta_e) with <see cref="GNBCReactionOnSolid"/>, otherwise (sigma_BC - sigma_AC) - sigma_AB cos theta); without the
         /// correction, in the friction limit (slip length much larger than the cell size over (p+1)^2) half of it acts on the fluid in the band,
         /// independent of the mesh size. <see cref="NavierSlipFormulation.ResidualPenalty"/> uses the traction of the fluid and needs no correction.
+        /// Free slip (infinite slip length, betaS = 0), independent of <see cref="NavierSlipFormulation"/>: the tangential part of the band force acts
+        /// on the solid only (the limit of the Nitsche-Robin correction); without it, half of it acts on the fluid.
         /// Default true (since 2026-11-16; before, the band force was always tested with the average of the fluid and solid test functions);
         /// false only for comparison with older runs.
         /// </summary>
@@ -237,7 +241,19 @@ namespace ZwoLevelSetSolver {
             }
         }
 
+        /// <summary>
+        /// Defaults of the ZLS solver; among them no slip at the fluid-solid interface:
+        /// <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_A"/> = <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters.betaS_B"/> = +infinity
+        /// (slip length mu/betaS = 0), since 2026-11-18. The default of <see cref="BoSSS.Solution.XNSECommon.PhysicalParameters"/> itself, betaS = 0,
+        /// means free slip in ZLS (see <see cref="Boundary.NavierCauchyBoundary"/>); before, a control which did not set betaS ran the free-slip branch
+        /// (from 2025-08 on; before that, the coupling was always no slip, independent of betaS).
+        /// A control re-loaded from a database or a job (deserialization) keeps the betaS it was saved with.
+        /// </summary>
         public ZLS_Control() : base() {
+            // no slip at the fluid-solid interface (slip length mu/betaS = 0); betaS = 0 means free slip
+            PhysicalParameters.betaS_A = double.PositiveInfinity;
+            PhysicalParameters.betaS_B = double.PositiveInfinity;
+
             NonLinearSolver.SolverCode = NonLinearSolverCode.Newton;
             UseImmersedBoundary = true;
             Option_LevelSetEvolution = BoSSS.Solution.LevelSetTools.LevelSetEvolution.StokesExtension;

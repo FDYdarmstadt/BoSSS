@@ -1,5 +1,6 @@
 using BoSSS.Foundation.XDG;
 using BoSSS.Solution.Statistic;
+using BoSSS.Solution.XNSECommon;
 using NUnit.Framework;
 using System;
 using System.Linq;
@@ -148,8 +149,31 @@ namespace ZwoLevelSetSolver.Tests {
             return (PlanarCouetteRunResult.L2ErrorNames.ToArray(), R.L2Errors);
         }
 
+        /// <summary>
+        /// Tilted counterpart of <see cref="PlanarCouetteNavierSlipTests.PlanarCouetteFreeSlip_BodyForce_P2"/>: free slip with body forces in the tangential
+        /// direction, steady from zero, tan(theta) = 0.6 as in <see cref="PlanarCouetteNavierSlipTilted_NoCutBoundaryCell_P2"/>; the exact solution is quadratic in eta,
+        /// i.e. in the discrete space for p = 2; normal and tangential directions are not aligned with the mesh.
+        /// See .agent/miao/free-slip-interface.
+        /// </summary>
+#if RELEASE
+        [Test]
+#endif
+        public static void PlanarCouetteFreeSlipTilted_BodyForce_NoCutBoundaryCell_P2() {
+            var R = RunOnceFull(2, 3, 1, 0.1, 1.0, slipLength: double.PositiveInfinity, theta: Math.Atan(0.6), formulation: NavierSlipFormulation.NitscheRobin,
+                fA: PlanarCouetteNavierSlipTests.FreeSlipBodyForceFluid, fC: PlanarCouetteNavierSlipTests.FreeSlipBodyForceSolid, steadyFromZero: true);
+            for(int i = 0; i < R.L2Errors.Length; i++) {
+                Assert.Less(R.L2Errors[i], 1e-10, $"L2 error of '{PlanarCouetteRunResult.L2ErrorNames[i]}' is much larger than expected for an exactly-representable solution.");
+            }
+        }
+
+        /// <param name="fA">body force density in the tangential direction in the fluid, see <see cref="PlanarCouetteNavierSlipTilted.fA"/></param>
+        /// <param name="fC">body force density in the tangential direction in the solid, see <see cref="PlanarCouetteNavierSlipTilted.fC"/></param>
+        /// <param name="steadyFromZero">
+        /// steady state in a single step, starting from zero (<see cref="FSTC.SteadyFromZero"/>); <paramref name="NoOfTimesteps"/> and <paramref name="dt"/> are ignored
+        /// </param>
         public static PlanarCouetteRunResult RunOnceFull(int p, int h, int NoOfTimesteps, double BeamDensity, double dt, double? slipLength = null, double? theta = null,
-            NavierSlipFormulation formulation = NavierSlipFormulation.ResidualPenalty) {
+            NavierSlipFormulation formulation = NavierSlipFormulation.ResidualPenalty,
+            double fA = 0.0, double fC = 0.0, bool steadyFromZero = false) {
             BoSSS.Solution.Application.DeleteOldPlotFiles();
 
             var tst = new PlanarCouetteNavierSlipTilted();
@@ -157,14 +181,26 @@ namespace ZwoLevelSetSolver.Tests {
                 tst.slipLength = slipLength.Value;
             if(theta.HasValue)
                 tst.theta = theta.Value;
+            tst.fA = fA;
+            tst.fC = fC;
             var C = ZwoLevelSetSolver.Tests.FSTC.PlanarCouetteNavierSlipTilted(tst, p, h, BeamDensity, NoOfTimesteps, dt);
             C.NavierSlipFormulation = formulation;
+            if(double.IsPositiveInfinity(tst.slipLength)) {
+                // free slip: the tangential condition is the natural condition of the viscous terms, physical only with the fully symmetric form
+                C.AdvancedDiscretizationOptions.ViscosityMode = ViscosityMode.FullySymmetric;
+            }
+            if(steadyFromZero) {
+                ZwoLevelSetSolver.Tests.FSTC.SteadyFromZero(C, tst.SpatialDimension);
+                NoOfTimesteps = C.NoOfTimesteps;
+                dt = double.PositiveInfinity;
+            }
             var newton = new NewtonIterationMonitor();
             C.NonLinearSolver.CustomIterationCallback += newton.Callback;
 
             double thetaDeg = tst.theta * 180.0 / Math.PI;
             string name = $"PlanarCouetteNavierSlipTilted(p={p},h={h},steps={NoOfTimesteps},rhoC={BeamDensity},dt={dt},l={tst.slipLength},theta={thetaDeg:0.####}deg"
-                + (formulation != NavierSlipFormulation.ResidualPenalty ? $",form={formulation}" : "") + ")";
+                + (formulation != NavierSlipFormulation.ResidualPenalty ? $",form={formulation}" : "")
+                + (fA != 0.0 || fC != 0.0 ? $",fA={fA},fC={fC}" : "") + (steadyFromZero ? ",steadyFromZero" : "") + ")";
             Console.WriteLine($"{name}: exact solution a = {tst.a:R}, b = {tst.b:R}, c = {tst.c:R}, d = {tst.d:R}");
 
             using(var solver = new ZLS()) {
