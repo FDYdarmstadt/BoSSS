@@ -339,7 +339,7 @@ namespace BoSSS.Application.BoSSSpad {
                 //foreach (var j in this.AllJobs) {
                 //    j.Value.DeleteOldDeploymentsAndSessions(deleteSessions);
                 //}
-                WorkflowMgmTestUtils.DeleteDeployments(this.CurrentProject);
+                WorkflowMgmTestUtils.DeleteDeployments(this.CurrentProject + "*");
 
             } else {
                 Console.WriteLine("Not deleting any grids, because not specified (`deleteDeployments:false`).");
