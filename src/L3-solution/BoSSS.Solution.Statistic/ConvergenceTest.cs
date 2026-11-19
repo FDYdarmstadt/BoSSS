@@ -106,6 +106,28 @@ namespace BoSSS.Solution.Statistic {
         /// <returns></returns>
         /// <exception cref="ArgumentException"></exception>
         public static (string Name, double slope, double Intercept)[] SolverConvergenceTest_Experimental(this IEnumerable<AppControl> __CS, string Title, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
+            return SolverConvergenceTest_Experimental(__CS, Title, null, false, false, expectedRegressionModels);
+        }
+
+        /// <summary>
+        /// Variant of <see cref="SolverConvergenceTest_Experimental(IEnumerable{AppControl}, string, ValueTuple{string, NormType, double, double, double}[])"/>
+        /// with a customizable selection of the compared fields and slope checks.
+        /// </summary>
+        /// <param name="__CS"></param>
+        /// <param name="Title"></param>
+        /// <param name="FieldSelector">
+        /// Selects the fields of a (finished) solver which are compared; if null, <see cref="IApplication.IOFields"/> is used.
+        /// (E.g., solvers with a time-slab driver provide the complete solution elsewhere.)
+        /// </param>
+        /// <param name="strictSlope">
+        /// If true, the slope must be strictly greater than the expected one (otherwise greater or equal).
+        /// </param>
+        /// <param name="slopeOnly">
+        /// If true, the intercept of the regression is not checked.
+        /// </param>
+        /// <param name="expectedRegressionModels"></param>
+        public static (string Name, double slope, double Intercept)[] SolverConvergenceTest_Experimental(this IEnumerable<AppControl> __CS, string Title, Func<IApplication, IEnumerable<DGField>> FieldSelector, bool strictSlope, bool slopeOnly, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
+            FieldSelector = FieldSelector ?? (solver => solver.IOFields);
             int D = -1;
             var CS = __CS.ToArray();
             int NoOfMeshes = CS.Length;
@@ -119,6 +141,7 @@ namespace BoSSS.Solution.Statistic {
             // ===================================================
 
             IApplication[] solvers = new IApplication[NoOfMeshes];
+            try {
             List<IEnumerable<DGField>> solutionOnDifferentResolutions = new List<IEnumerable<DGField>>();
             {
 
@@ -150,7 +173,7 @@ namespace BoSSS.Solution.Statistic {
                        
 
                         var solutionAtResolutions = expectedRegressionModels.Select(
-                            ttt => solver.IOFields.Where(f => f.Identification == ttt.FieldName).Single());
+                            ttt => FieldSelector(solver).Where(f => f.Identification == ttt.FieldName).Single());
 
                         solutionOnDifferentResolutions.Add(solutionAtResolutions.ToArray());
                     }
@@ -205,17 +228,22 @@ namespace BoSSS.Solution.Statistic {
                 
                 var RegModel = hS.LogLogRegression(errorS[fieldName]);
 
-                Assert.GreaterOrEqual(RegModel.Slope, ttt.Slope, $"Convergence Slope of {fieldName} is degenerate: got {RegModel.Slope}, expecting at lease {ttt.Slope} in norm {ttt.normType}");
-                Assert.GreaterOrEqual(RegModel.Intercept, ttt.intercept - ttt.interceptTol, $"Convergence Intercept of {fieldName} is degenerate.");
-                Assert.LessOrEqual(RegModel.Intercept, ttt.intercept + ttt.interceptTol, $"Convergence Intercept of {fieldName} overshoot.");
-            }
-
-
-            foreach (var s in solvers) {
-                s.Dispose();
+                if(strictSlope)
+                    Assert.Greater(RegModel.Slope, ttt.Slope, $"Convergence Slope of {fieldName} is degenerate: got {RegModel.Slope}, expecting more than {ttt.Slope} in norm {ttt.normType}");
+                else
+                    Assert.GreaterOrEqual(RegModel.Slope, ttt.Slope, $"Convergence Slope of {fieldName} is degenerate: got {RegModel.Slope}, expecting at lease {ttt.Slope} in norm {ttt.normType}");
+                if(!slopeOnly) {
+                    Assert.GreaterOrEqual(RegModel.Intercept, ttt.intercept - ttt.interceptTol, $"Convergence Intercept of {fieldName} is degenerate.");
+                    Assert.LessOrEqual(RegModel.Intercept, ttt.intercept + ttt.interceptTol, $"Convergence Intercept of {fieldName} overshoot.");
+                }
             }
 
             return Ret.ToArray();
+            } finally {
+                foreach (var sv in solvers) {
+                    sv?.Dispose();
+                }
+            }
         }
 
     }

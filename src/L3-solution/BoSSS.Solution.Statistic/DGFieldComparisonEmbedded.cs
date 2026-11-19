@@ -45,7 +45,7 @@ namespace BoSSS.Solution.Statistic {
                     return ((DGField f) => f.H1Norm());
 
                 case NormType.L2_embedded:
-                    return ((DGField f) => f.L2Norm());
+                    return ((DGField f) => (f is XDGField xf) ? xf.L2NormAllSpecies() : f.L2Norm());
 
                 case NormType.L2noMean_embedded:
                     return ((DGField f) => f.L2Norm_IgnoreMean());
