@@ -299,6 +299,11 @@ namespace BoSSS.Application.BoSSSpad {
         /// Removes any pre-existing results regarding this project; use with extreme care!
         /// </summary>
         public void ResetProject(bool ResetJobs = true, bool deleteDeployments = false, bool deleteSessions = false, bool deleteGrids = false) {
+            if(this.CurrentProject.IsEmptyOrWhite()) {
+                throw new InvalidOperationException("Current project is not set; you must first call `Init(...)` to the workflow manager, before attempting to reset (delete previous simulations) the project.");
+            }
+
+
             if (deleteSessions) {
                 Console.WriteLine("Deleting Sessions in projects...");
                 foreach(var s in this.Sessions) {
@@ -331,9 +336,10 @@ namespace BoSSS.Application.BoSSSpad {
 
             if (deleteDeployments) {
                 Console.WriteLine("Deleting Job deployments in projects...");
-                foreach (var j in this.AllJobs) {
-                    j.Value.DeleteOldDeploymentsAndSessions(deleteSessions);
-                }
+                //foreach (var j in this.AllJobs) {
+                //    j.Value.DeleteOldDeploymentsAndSessions(deleteSessions);
+                //}
+                WorkflowMgmTestUtils.DeleteDeployments(this.CurrentProject);
 
             } else {
                 Console.WriteLine("Not deleting any grids, because not specified (`deleteDeployments:false`).");
