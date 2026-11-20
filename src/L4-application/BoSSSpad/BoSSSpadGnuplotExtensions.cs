@@ -52,7 +52,9 @@ namespace BoSSS.Application.BoSSSpad {
     /// <summary>
     /// Spice up Gnuplot.
     /// </summary>
-    public static class BoSSSpadGnuplotExtensions {
+    public static partial class BoSSSpadGnuplotExtensions {
+
+        static partial void OnPlotOutput(object displayValue);
 
 
 
@@ -109,7 +111,9 @@ namespace BoSSS.Application.BoSSSpad {
                 throw new NotImplementedException("Is this still used by anyone?");
                 //return gp.PlotGIF();
             } else if(PlotMode == PlotNowMode.SVG) {
-                return gp.PlotSVG();
+                var svg = gp.PlotSVG();
+                OnPlotOutput(svg);
+                return svg;
             } else {
                 throw new NotImplementedException("Unknown option: " + PlotMode);
             }
@@ -146,7 +150,9 @@ namespace BoSSS.Application.BoSSSpad {
             if (PlotMode == PlotNowMode.CairoLatex) {
                 return cl;
             } else {
-                return cl.PreviewSVG();
+                var svg = cl.PreviewSVG();
+                OnPlotOutput(svg);
+                return svg;
             }
         }
 
