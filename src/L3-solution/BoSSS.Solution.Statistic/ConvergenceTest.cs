@@ -190,6 +190,10 @@ namespace BoSSS.Solution.Statistic {
             
 
 
+            foreach(var ttt in expectedRegressionModels) {
+                Console.WriteLine($"Convergence data for '{ttt.FieldName}' ({ttt.normType}): h = [{string.Join(", ", hS.Select(x => x.ToString("R")))}], DOFs = [{string.Join(", ", DOFs[ttt.FieldName].Select(x => x.ToString()))}], error = [{string.Join(", ", errorS[ttt.FieldName].Select(x => x.ToString("R")))}]");
+            }
+
             // step 3: check slopes & intercepts
             // ===================================================
             foreach(var ttt in expectedRegressionModels) {
