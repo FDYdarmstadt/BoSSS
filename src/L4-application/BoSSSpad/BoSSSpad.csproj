@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -50,6 +50,12 @@
     <PackageReference Include="Microsoft.DotNet.Interactive.Formatting" Version="1.0.0-beta.21459.1" />
     <!--PackageReference Include="Microsoft.HPC.SDK" Version="6.3.8310" /-->
     <!--PackageReference Include="System.Drawing.Common" Version="8.0.7" /-->
+  </ItemGroup>
+  <ItemGroup Condition="Exists('../../../../internal/src/private-hllmnn/FileBasedApps/src/HtmlOutput/HtmlOutput.csproj')">
+    <ProjectReference Include="../../../../internal/src/private-hllmnn/FileBasedApps/src/HtmlOutput/HtmlOutput.csproj" />
+    <Compile Include="../../../../internal/src/private-hllmnn/FileBasedApps/src/BoSSSshell.Html.cs" Link="FileBasedApps/src/BoSSSshell.Html.cs" />
+    <Compile Include="../../../../internal/src/private-hllmnn/FileBasedApps/src/HtmlPlotOutput.cs" Link="FileBasedApps/src/HtmlPlotOutput.cs" />
+    <Compile Include="../../../../internal/src/private-hllmnn/FileBasedApps/tests/HtmlOutputTests.cs" Link="FileBasedApps/HtmlOutputTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\ilPSP\layer_1.2-ilPSP\ilPSP.LinSolvers.MUMPS\ilPSP.LinSolvers.MUMPS.csproj" />
