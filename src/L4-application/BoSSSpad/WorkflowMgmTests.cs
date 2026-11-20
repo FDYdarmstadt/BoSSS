@@ -90,6 +90,49 @@ namespace BoSSS.Application.BoSSSpad {
             }
         }
 
+        /// <summary>
+        /// Test scheduler: every submission stays pending until explicitly canceled.
+        /// State belongs to the scheduler, so it survives recreation of a Job.
+        /// </summary>
+        class PendingJobTestBatchProcessor : BatchProcessorClient {
+            readonly Dictionary<string, JobStatus> statuses = new Dictionary<string, JobStatus>();
+
+            public PendingJobTestBatchProcessor() {
+                DeploymentBaseDirectory = Directory.GetCurrentDirectory();
+                AllowedDatabasesPaths.Add(new AllowedDatabasesPair(DeploymentBaseDirectory, null));
+            }
+
+            public int SubmissionCount { get; private set; }
+            public string CanceledBatchId { get; private set; }
+
+            public override (string id, object optJobObj) Submit(Job myJob, string DeploymentDirectory) {
+                VerifyJob(myJob);
+                string id = (++SubmissionCount).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                statuses.Add(id, JobStatus.PendingInExecutionQueue);
+                return (id, null);
+            }
+
+            public override (JobStatus, int? ExitCode) EvaluateStatus(string idToken, object optInfo, string DeployDir) {
+                var status = statuses[idToken];
+                return (status, status == JobStatus.FailedOrCanceled ? (int?)-1 : null);
+            }
+
+            public override void Cancel(string idToken, string message) {
+                if(!statuses.ContainsKey(idToken))
+                    throw new ArgumentException("Unknown batch job ID", nameof(idToken));
+                statuses[idToken] = JobStatus.FailedOrCanceled;
+                CanceledBatchId = idToken;
+            }
+
+            public override string GetStdoutFile(string idToken, string DeployDir) {
+                return Path.Combine(DeployDir, "stdout.txt");
+            }
+
+            public override string GetStderrFile(string idToken, string DeployDir) {
+                return Path.Combine(DeployDir, "stderr.txt");
+            }
+        }
+
 
         /// <summary>
         /// Session name set by <see cref="ControlFunc"/>; for name-based correlation of sessions and jobs, 
@@ -108,10 +151,133 @@ namespace BoSSS.Application.BoSSSpad {
         }
 
         /// <summary>
+        /// Pending jobs configured with a control object must be reused and remain cancelable.
+        /// </summary>
+        [Test]
+        [NonParallelizable]
+        static public void Run__WorkFlowManagerPendingJob_ControlObj(
+            [Values(1, 2)] int SessionEqualityComparisonVariant) {
+            RunPendingJobPersistenceCheck(false, SessionEqualityComparisonVariant);
+        }
+
+        /// <summary>
+        /// Pending jobs configured with a control statement must be reused and remain cancelable.
+        /// </summary>
+        [Test]
+        [NonParallelizable]
+        static public void Run__WorkFlowManagerPendingJob_ControlStatement() {
+            RunPendingJobPersistenceCheck(true, 2);
+        }
+
+        static void RunPendingJobPersistenceCheck(bool useControlStatement, int correlationVariant) {
+            BoSSS.Solution.Application.InitMPI(num_threads: 1);
+            string basename = "WorkFlowManagerPendingJob_" + (useControlStatement ? "CS" : "CO" + correlationVariant);
+            var client = new PendingJobTestBatchProcessor();
+
+            Job CreatePendingJob(string name = ChannelSessionName) {
+                Job job;
+                if(useControlStatement) {
+                    job = new Job(name, typeof(BoSSS.Application.XNSE_Solver.XNSE));
+                    job.SetControlStatement("cs:BoSSS.Application.XNSE_Solver.WorkflowTestControls.ChannelControl(true)");
+                } else {
+                    job = ControlFunc().CreateJob();
+                }
+                job.NumberOfMPIProcs = 1;
+                return job;
+            }
+
+            using(var testMutex = new Mutex(false, basename)) {
+                testMutex.WaitOne();
+                var savedQueues = BoSSSshell.executionQueues;
+                var savedWorkflow = BoSSSshell.m_WorkflowMgm;
+                var savedDatabases = BoSSSshell.databases;
+                try {
+                    BoSSSshell.Reset();
+                    // Keep database/deployment discovery local; never save this queue to configuration.
+                    BoSSSshell.executionQueues = new List<BatchProcessorClient> { client };
+                    WorkflowMgmTestUtils.DeleteDatabase(basename);
+                    WorkflowMgmTestUtils.DeleteDeployments(basename + "*");
+                    BoSSSshell.WorkflowMgm.Init(basename, client);
+                    BoSSSshell.WorkflowMgm.ResetProject(true, true, true, true);
+                    if(correlationVariant == 1)
+                        BoSSSshell.WorkflowMgm.SetEqualityBasedSessionJobControlCorrelation();
+                    else
+                        BoSSSshell.WorkflowMgm.SetNameBasedSessionJobControlCorrelation();
+
+                    Assert.Zero(WorkflowMgmTestUtils.GetAllDeployments(basename + "*").Length);
+                    var firstJob = CreatePendingJob();
+                    Assert.AreEqual(JobStatus.PreActivation, firstJob.Status);
+                    firstJob.Activate(client);
+                    Assert.AreEqual(1, client.SubmissionCount);
+                    Assert.AreEqual(JobStatus.PendingInExecutionQueue, firstJob.GetStatus(true));
+                    var firstDeployment = firstJob.AllDeployments.Single();
+                    string deploymentPath = firstDeployment.DeploymentDirectory.FullName;
+                    string batchId = firstDeployment.BatchProcessorIdentifierToken;
+                    Assert.IsNotEmpty(batchId, "pending deployment must have a batch processor ID");
+                    Assert.AreEqual(1, WorkflowMgmTestUtils.GetAllDeployments(basename + "*").Length);
+                    Assert.Zero(BoSSSshell.WorkflowMgm.Sessions.Length, "pending job must not have started a session");
+
+                    // The project/solver directory prefix is shared by different jobs.
+                    // Ensure a statement job does not adopt another job's deployment.
+                    Job otherJob = null;
+                    if(useControlStatement) {
+                        otherJob = CreatePendingJob(ChannelSessionName + "_other");
+                        otherJob.Activate(client);
+                        Assert.AreEqual(2, client.SubmissionCount, "different job names must submit independently");
+                        Assert.AreEqual(JobStatus.PendingInExecutionQueue, otherJob.GetStatus(true));
+                        Assert.AreNotEqual(batchId, otherJob.AllDeployments.Single().BatchProcessorIdentifierToken);
+                    }
+                    int expectedSubmissions = client.SubmissionCount;
+
+                    // Simulate executing the worksheet again, with a fresh job object.
+                    BoSSSshell.WorkflowMgm.ResetProject();
+                    var secondJob = CreatePendingJob();
+                    Assert.AreEqual(JobStatus.PreActivation, secondJob.Status);
+                    secondJob.Activate(client);
+                    Assert.AreEqual(expectedSubmissions, client.SubmissionCount,
+                        "second activation must not submit another batch job");
+                    Assert.AreEqual(JobStatus.PendingInExecutionQueue, secondJob.GetStatus(true));
+                    var reusedDeployment = secondJob.AllDeployments.Single();
+                    Assert.AreEqual(deploymentPath, reusedDeployment.DeploymentDirectory.FullName,
+                        "second activation must reuse the pending deployment directory");
+                    Assert.AreEqual(batchId, reusedDeployment.BatchProcessorIdentifierToken,
+                        "second activation must reuse the queued batch job");
+                    Assert.AreEqual(expectedSubmissions, WorkflowMgmTestUtils.GetAllDeployments(basename + "*").Length,
+                        "second activation must not create a second deployment");
+                    Assert.Zero(BoSSSshell.WorkflowMgm.Sessions.Length);
+
+                    reusedDeployment.Cancel("Pending-job persistence test completed");
+                    Assert.AreEqual(batchId, client.CanceledBatchId,
+                        "Deployment.Cancel must cancel the original queued batch job");
+                    Assert.AreEqual(JobStatus.FailedOrCanceled, reusedDeployment.Status,
+                        "the pending deployment must be canceled");
+                    Assert.AreEqual(JobStatus.FailedOrCanceled, secondJob.GetStatus(true),
+                        "the job must report cancellation");
+                    if(otherJob != null) {
+                        Assert.AreEqual(JobStatus.PendingInExecutionQueue, otherJob.GetStatus(true),
+                            "canceling the original job must leave the other job pending");
+                        otherJob.AllDeployments.Single().Cancel("Pending-job persistence test completed");
+                        Assert.AreEqual(JobStatus.FailedOrCanceled, otherJob.GetStatus(true));
+                    }
+                } finally {
+                    try {
+                        WorkflowMgmTestUtils.DeleteDeployments(basename + "*");
+                        WorkflowMgmTestUtils.DeleteDatabase(basename);
+                    } finally {
+                        BoSSSshell.executionQueues = savedQueues;
+                        BoSSSshell.m_WorkflowMgm = savedWorkflow;
+                        BoSSSshell.databases = savedDatabases;
+                        testMutex.ReleaseMutex();
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// test of job persistence, i.e., that a second try to submit a job actually finds the run which is already in place.
         /// </summary>
         [Test]
-        static public void Run__WorkFlowManagerFunctionalityCheck_1(
+        static public void Run__WorkFlowManagerFunctionalityCheck_ControlObj(
             [Values(1, 2)] int SessionEqualityComparisonVariant
             ) {
             BoSSS.Solution.Application.InitMPI(num_threads: 1);
@@ -299,7 +465,7 @@ namespace BoSSS.Application.BoSSSpad {
         }
 
         /// <summary>
-        /// Same as <see cref="Run__WorkFlowManagerFunctionalityCheck_1"/>, but the job is configured with a 
+        /// Same as <see cref="Run__WorkFlowManagerFunctionalityCheck_ControlObj"/>, but the job is configured with a 
         /// control statement (<see cref="Job.SetControlStatement(string, IDatabaseInfo, bool?)"/>) instead of a control object;
         /// the correlation of job and session can therefore only be name-based
         /// (<see cref="WorkflowMgm.SetNameBasedSessionJobControlCorrelation"/>).
