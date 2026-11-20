@@ -277,7 +277,7 @@ namespace BoSSS.Application.BoSSSpad {
         /// test of job persistence, i.e., that a second try to submit a job actually finds the run which is already in place.
         /// </summary>
         [Test]
-        static public void Run__WorkFlowManagerFunctionalityCheck_1(
+        static public void Run__WorkFlowManagerFunctionalityCheck_ControlObj(
             [Values(1, 2)] int SessionEqualityComparisonVariant
             ) {
             BoSSS.Solution.Application.InitMPI(num_threads: 1);
@@ -465,7 +465,7 @@ namespace BoSSS.Application.BoSSSpad {
         }
 
         /// <summary>
-        /// Same as <see cref="Run__WorkFlowManagerFunctionalityCheck_1"/>, but the job is configured with a 
+        /// Same as <see cref="Run__WorkFlowManagerFunctionalityCheck_ControlObj"/>, but the job is configured with a 
         /// control statement (<see cref="Job.SetControlStatement(string, IDatabaseInfo, bool?)"/>) instead of a control object;
         /// the correlation of job and session can therefore only be name-based
         /// (<see cref="WorkflowMgm.SetNameBasedSessionJobControlCorrelation"/>).
