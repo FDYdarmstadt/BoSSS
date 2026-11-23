@@ -16,6 +16,7 @@ limitations under the License.
 
 using System;
 using System.Diagnostics;
+using System.Linq;
 using BoSSS.Foundation.Grid;
 using BoSSS.Foundation.Quadrature;
 using ilPSP;
@@ -58,6 +59,12 @@ namespace BoSSS.Foundation {
         /// =
         /// p_n \underline{1}_{K_j \cup K_i}
         /// \]
+        ///
+        /// For nonlinear cells, $p_n$ is a polynomial in the reference coordinates of $K_j$, which is no polynomial
+        /// in the reference coordinates of $K_i$; then, $M$ is the L2 projection of $p_n$ onto the basis of $K_i$,
+        /// i.e. the identity above is only approximately fulfilled (for affine-linear cells, the projection is exact).
+        /// The mapping of $K_j$ is evaluated outside of its reference element, which requires that it is
+        /// well-behaved (invertible) on the neighbor cell $K_i$.
         /// </remarks>
         public void GetExtrapolationMatrices(int[,] CellPairs, MultidimensionalArray M, MultidimensionalArray Minv = null) {
             // turn of instrumentation:
@@ -102,6 +109,12 @@ namespace BoSSS.Foundation {
             MultidimensionalArray _Minv_tmp = MultidimensionalArray.Create(N, N);
             MultidimensionalArray _M_tmp = MultidimensionalArray.Create(N, N);
             QuadRule _basicQr = null;
+            int _basicQrOrder = -1;
+
+            // degree of the Jacobian determinant of cell j, see GridData.BasisData.Compute_OrthonormalizationTrafo
+            int JacobiDetDegree(int j) {
+                return GridDat.iGeomCells.GetRefElement(j).GetJacobianDeterminantDegree(GridDat.iGeomCells.GetCellType(j));
+            }
 
             for (int esub = 0; esub < Esub; esub++) { // loop over the cell pairs...
 
@@ -125,10 +138,8 @@ namespace BoSSS.Foundation {
                     swap = false;
                 }
 
-                if (!m_Context.iGeomCells.IsCellAffineLinear(jCell0))
-                    throw new NotSupportedException("Currently not supported for curved cells.");
-                if (!m_Context.iGeomCells.IsCellAffineLinear(jCell1))
-                    throw new NotSupportedException("Currently not supported for curved cells.");
+                // nonlinear cells: the extrapolation is only an L2 projection, see remarks
+                bool AffineLinearPair = m_Context.iGeomCells.IsCellAffineLinear(jCell0) && m_Context.iGeomCells.IsCellAffineLinear(jCell1);
 
 
 
@@ -197,8 +208,17 @@ namespace BoSSS.Foundation {
                     var _quadRule = new CompositeQuadRule<QuadRule>(null, GridDat);
                     //_quadRule.IntegrationMetric = new CellIntegrationMetric();
                     var Kref1 = GridDat.iGeomCells.GetRefElement(jCell1);
-                    if (_basicQr == null || !object.ReferenceEquals(_basicQr.Nodes.RefElement, Kref1))
-                        _basicQr = Kref1.GetQuadratureRule(2 * this.Degree);
+                    int quadOrder = 2 * this.Degree;
+                    if (!AffineLinearPair) {
+                        // as for the orthonormalization in nonlinear cells: degree of the Jacobian determinant + 2 * degree of the basis;
+                        // not exact, since the basis functions of 'jCell0' are no polynomials in 'jCell1', but they are close to polynomials
+                        // of degree 'this.Degree' as long as the mappings of both cells are close to affine-linear
+                        quadOrder += Math.Max(JacobiDetDegree(jCell0), JacobiDetDegree(jCell1));
+                    }
+                    if (_basicQr == null || !object.ReferenceEquals(_basicQr.Nodes.RefElement, Kref1) || _basicQrOrder != quadOrder) {
+                        _basicQr = Kref1.GetQuadratureRule(quadOrder);
+                        _basicQrOrder = quadOrder;
+                    }
                     _quadRule.chunkRulePairs.Add(new ChunkRulePair<QuadRule>(
                         Chunk.GetSingleElementChunk(jCell1),
                         _basicQr));
@@ -213,7 +233,10 @@ namespace BoSSS.Foundation {
                             _NodesGlobal.Allocate(1, nodes_Cell1.GetLength(0), nodes_Cell1.GetLength(1));
                             m_Context.TransformLocal2Global(nodes_Cell1, jCell1, 1, _NodesGlobal, 0);
                             var nodes_Cell0 = new NodeSet(GridDat.iGeomCells.GetRefElement(jCell1), nodes_Cell1.GetLength(0), nodes_Cell1.GetLength(1), false);
-                            m_Context.TransformGlobal2Local(_NodesGlobal.ExtractSubArrayShallow(0, -1, -1), nodes_Cell0, jCell0, null);
+                            bool[] NewtonConvergence = AffineLinearPair ? null : new bool[nodes_Cell1.GetLength(0)];
+                            m_Context.TransformGlobal2Local(_NodesGlobal.ExtractSubArrayShallow(0, -1, -1), nodes_Cell0, jCell0, NewtonConvergence);
+                            if (NewtonConvergence != null && NewtonConvergence.Any(conv => !conv))
+                                throw new ArithmeticException($"Extrapolation from nonlinear cell {jCell0} to cell {jCell1}: inverse mapping (Newton) did not converge.");
                             nodes_Cell0.LockForever();
 
 

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using BoSSS.Application.XdgPoisson3;
 using BoSSS.Solution.AdvancedSolvers;
 using BoSSS.Solution.Control;
@@ -91,10 +92,11 @@ namespace BoSSS.Application.CurvedElementTests {
         /// against the exact solution (computed with the cut-cell quadrature in both phases).
         /// Since the operator has only a scalar unknown, this also checks the rotation of its gradient across the rotationally
         /// periodic edges of the wedge (`ApplyPeriodicRotation` in `LECEdgeQuadrature2`); without it, the error does not converge.
+        /// The interface cuts no cell close to a grid line, i.e. there is no cell agglomeration.
         /// </summary>
         [Test]
         public static void ConcentricInterfaceConvergence() {
-            ConcentricInterfaceConvergence(D: 2);
+            ConcentricInterfaceConvergence(D: 2, R: 1.4, agglomeration: false);
         }
 
         /// <summary>
@@ -105,24 +107,52 @@ namespace BoSSS.Application.CurvedElementTests {
         [Test]
 #endif
         public static void ConcentricInterfaceConvergence3D() {
-            ConcentricInterfaceConvergence(D: 3);
+            ConcentricInterfaceConvergence(D: 3, R: 1.4, agglomeration: false);
+        }
+
+        /// <summary>
+        /// as <see cref="ConcentricInterfaceConvergence()"/>, but with the interface r = 1.255 close to the grid line r = 1.25:
+        /// for resolution 1, 2 and 3, the cut cells outside of this line have a volume fraction of phase A between 0.02 and 0.06,
+        /// i.e. below the agglomeration threshold (0.1), and are agglomerated to their inner neighbors (nonlinear cells).
+        /// </summary>
+        [Test]
+        public static void ConcentricInterfaceAgglomeration() {
+            ConcentricInterfaceConvergence(D: 2, R: 1.255, agglomeration: true);
+        }
+
+        /// <summary>
+        /// 3D version of <see cref="ConcentricInterfaceAgglomeration()"/>; only in Release, as the other 3D tests
+        /// </summary>
+#if !DEBUG
+        [Test]
+#endif
+        public static void ConcentricInterfaceAgglomeration3D() {
+            ConcentricInterfaceConvergence(D: 3, R: 1.255, agglomeration: true);
         }
 
         /// <summary>
         /// Common implementation of the convergence tests, in 2D and 3D.
         /// </summary>
-        static void ConcentricInterfaceConvergence(int D) {
+        /// <param name="D">spatial dimension</param>
+        /// <param name="R">radius of the interface</param>
+        /// <param name="agglomeration">whether cell agglomeration is expected (for each resolution) or not (for none)</param>
+        static void ConcentricInterfaceConvergence(int D, double R, bool agglomeration) {
             const int degree = 2;
-            const double R = 1.4; // the interface cuts no cell close to a grid line for resolution 1, 2, 3, i.e. no agglomeration
             int[] resolutions = new[] { 1, 2, 3 };
 
             double[] hS = new double[resolutions.Length];
             double[] errS = new double[resolutions.Length];
+            int[] NoOfAgglom = new int[resolutions.Length];
             for(int i = 0; i < resolutions.Length; i++) {
                 using(var solver = new XdgPoisson3Main()) {
-                    solver.Init(BuildControl(degree, resolutions[i], R, D));
+                    var C = BuildControl(degree, resolutions[i], R, D);
+                    solver.Init(C);
                     solver.RunSolverMode();
                     errS[i] = (double)solver.QueryHandler.QueryResults["L2_ERR_HMF"];
+
+                    // number of agglomerated cut cells, with the settings of the solver (quadrature order of the operator: 2*degree)
+                    var LsTrk = solver.LsTrk;
+                    NoOfAgglom[i] = LsTrk.GetAgglomerator(LsTrk.SpeciesIdS.ToArray(), 2 * degree, C.AgglomerationThreshold).TotalNumberOfAgglomerations;
                 }
                 hS[i] = 1.0 / resolutions[i];
             }
@@ -130,11 +160,17 @@ namespace BoSSS.Application.CurvedElementTests {
             Console.WriteLine($"{D}D, concentric interface r = {R}, degree {degree}:");
             for(int i = 0; i < resolutions.Length; i++) {
                 string rate = i > 0 ? $"{Math.Log(errS[i - 1] / errS[i]) / Math.Log(hS[i - 1] / hS[i]):0.##}" : "-";
-                Console.WriteLine($"  resolution {resolutions[i]}: L2 error {errS[i]:0.####e-00}, rate {rate}");
+                Console.WriteLine($"  resolution {resolutions[i]}: L2 error {errS[i]:0.####e-00}, rate {rate}, agglomerated cells {NoOfAgglom[i]}");
             }
             double slope = hS.LogLogRegressionSlope(errS);
             Console.WriteLine($"  convergence slope (regression): {slope:0.##}, expected about {degree + 1}");
 
+            for(int i = 0; i < resolutions.Length; i++) {
+                if(agglomeration)
+                    Assert.Greater(NoOfAgglom[i], 0, $"no cell agglomeration for resolution {resolutions[i]}.");
+                else
+                    Assert.AreEqual(0, NoOfAgglom[i], $"unexpected cell agglomeration for resolution {resolutions[i]}.");
+            }
             Assert.GreaterOrEqual(slope, degree + 0.5, "convergence rate of the L2 error too low.");
         }
     }
