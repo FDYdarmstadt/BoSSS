@@ -55,7 +55,6 @@
     <ProjectReference Include="../../../../internal/src/private-hllmnn/FileBasedApps/src/HtmlOutput/HtmlOutput.csproj" />
     <Compile Include="../../../../internal/src/private-hllmnn/FileBasedApps/src/BoSSSshell.Html.cs" Link="FileBasedApps/src/BoSSSshell.Html.cs" />
     <Compile Include="../../../../internal/src/private-hllmnn/FileBasedApps/src/HtmlPlotOutput.cs" Link="FileBasedApps/src/HtmlPlotOutput.cs" />
-    <Compile Include="../../../../internal/src/private-hllmnn/FileBasedApps/tests/HtmlOutputTests.cs" Link="FileBasedApps/HtmlOutputTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\ilPSP\layer_1.2-ilPSP\ilPSP.LinSolvers.MUMPS\ilPSP.LinSolvers.MUMPS.csproj" />
