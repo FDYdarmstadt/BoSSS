@@ -364,8 +364,11 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// <summary>
         /// The quadrature rules of this element are tensor products of 1D rules, i.e. exact per direction;
         /// per direction, the Jacobian determinant has degree D*q-1, where q is the maximum exponent of a single variable in the mapping.
+        /// For <see cref="CellType.Cube_Polar"/>, the Jacobian determinant r(ξ)·Δr·Δφ·Δz/8 is linear in ξ and constant in η and ζ.
         /// </summary>
         public override int GetJacobianDeterminantDegree(CellType type) {
+            if (type == CellType.Cube_Polar)
+                return 1;
             int q = GetInterpolationDegreePerDirection(type);
             return Math.Max(1, this.SpatialDimension * q - 1);
         }
@@ -376,6 +379,12 @@ namespace BoSSS.Foundation.Grid.RefElements {
         override protected void GetInterpolationNodes_NonLin(CellType Type, out NodeSet InterpolationNodes, out PolynomialList InterpolationPolynomials, out int[] NodeType, out int[] EntityIndex) {
             switch (Type) {
                 case CellType.Cube_8: {
+                        base.SelectNodalPolynomials(2, out InterpolationNodes, out InterpolationPolynomials, out NodeType, out EntityIndex);
+                        return;
+                    }
+                case CellType.Cube_Polar: {
+                        // the interpolation nodes are the 8 vertices, as for Cube_8;
+                        // the trilinear polynomials are only a stand-in: the mapping itself is evaluated by PolarCellMapping (see GridData)
                         base.SelectNodalPolynomials(2, out InterpolationNodes, out InterpolationPolynomials, out NodeType, out EntityIndex);
                         return;
                     }

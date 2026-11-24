@@ -25,23 +25,25 @@ namespace BoSSS.Application.CurvedElementTests {
         /// </summary>
         /// <param name="resolution">refinement level: (4 x 10) * <paramref name="resolution"/> cells for the wedge, same cell size for the ring</param>
         /// <param name="fullRing">false: periodic wedge, true: full ring</param>
-        internal static GridCommons CreateGrid(int resolution = 1, bool fullRing = false) {
+        /// <param name="cellType">bicubic <see cref="CellType.Square_16"/> or exact polar <see cref="CellType.Square_Polar"/> cells</param>
+        internal static GridCommons CreateGrid(int resolution = 1, bool fullRing = false, CellType cellType = CellType.Square_16) {
             double[] rNodes = GenericBlas.Linspace(1, 2, 4 * resolution + 1);
             double[] sNodes = fullRing
                 ? GenericBlas.Linspace(0, 1, 54 * resolution + 1)
                 : GenericBlas.Linspace(0, 0.187, 10 * resolution + 1);
-            return Grid2D.CurvedSquareGrid(rNodes, sNodes, CellType.Square_16, PeriodicS: !fullRing);
+            return Grid2D.CurvedSquareGrid(rNodes, sNodes, cellType, PeriodicS: !fullRing);
         }
 
         /// <summary>
         /// Curved 3D cylinder wedge, 1 &lt;= r &lt;= 2, 0 &lt;= z &lt;= 1: rotationally periodic in azimuthal direction and periodic in z
         /// </summary>
         /// <param name="resolution">refinement level: (4 x 10 x 4) * <paramref name="resolution"/> cells in (r, theta, z) direction</param>
-        internal static GridCommons CreateGrid3D(int resolution = 1) {
+        /// <param name="cellType">tricubic <see cref="CellType.Cube_64"/> or exact polar <see cref="CellType.Cube_Polar"/> cells</param>
+        internal static GridCommons CreateGrid3D(int resolution = 1, CellType cellType = CellType.Cube_64) {
             double[] rNodes = GenericBlas.Linspace(1, 2, 4 * resolution + 1);
             double[] sNodes = GenericBlas.Linspace(0, 0.187, 10 * resolution + 1);
             double[] zNodes = GenericBlas.Linspace(0, 1, 4 * resolution + 1);
-            return Grid3D.CylinderGrid(rNodes, sNodes, zNodes, CellType.Cube_64, PeriodicZ: true, PeriodicS: true);
+            return Grid3D.CylinderGrid(rNodes, sNodes, zNodes, cellType, PeriodicZ: true, PeriodicS: true);
         }
 
         /// <summary>

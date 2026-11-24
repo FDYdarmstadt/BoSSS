@@ -3,6 +3,7 @@ using System.Linq;
 using BoSSS.Foundation;
 using BoSSS.Foundation.Grid;
 using BoSSS.Foundation.Grid.Classic;
+using BoSSS.Foundation.Grid.RefElements;
 using BoSSS.Foundation.Quadrature;
 using BoSSS.Foundation.XDG;
 using ilPSP;
@@ -26,34 +27,41 @@ namespace BoSSS.Application.CurvedElementTests {
         }
 
         /// <summary>
-        /// 2D, for grid resolution 1 and 2:
+        /// 2D, on bicubic (<see cref="CellType.Square_16"/>) and on exact polar (<see cref="CellType.Square_Polar"/>) cells,
+        /// for grid resolution 1 and 2:
         /// - concentric circle on the periodic wedge, level-set degree 2 and 3
         /// - off-center circle on the full ring, level-set degree 4 and 5
         /// </summary>
         [Test]
         public static void CutCellQuadratureOnCurvedGrids() {
             Assert.Multiple(delegate () {
-                foreach(int resolution in new[] { 1, 2 }) {
-                    CheckCutCellQuadrature(ConcentricCircleOnWedge(resolution), levelSetDegree: 2);
-                    CheckCutCellQuadrature(ConcentricCircleOnWedge(resolution), levelSetDegree: 3);
+                foreach(CellType cellType in new[] { CellType.Square_16, CellType.Square_Polar }) {
+                    foreach(int resolution in new[] { 1, 2 }) {
+                        CheckCutCellQuadrature(ConcentricCircleOnWedge(resolution, cellType), levelSetDegree: 2);
+                        CheckCutCellQuadrature(ConcentricCircleOnWedge(resolution, cellType), levelSetDegree: 3);
 
-                    // degree >= 4 is required to represent the level set (almost) exactly in reference coordinates
-                    CheckCutCellQuadrature(OffCenterCircleOnRing(resolution), levelSetDegree: 4);
-                    CheckCutCellQuadrature(OffCenterCircleOnRing(resolution), levelSetDegree: 5);
+                        // in reference coordinates, the level set is of degree 6 on Square_16 and no polynomial on polar cells;
+                        // degree >= 4 is required to represent it almost exactly
+                        CheckCutCellQuadrature(OffCenterCircleOnRing(resolution, cellType), levelSetDegree: 4);
+                        CheckCutCellQuadrature(OffCenterCircleOnRing(resolution, cellType), levelSetDegree: 5);
+                    }
                 }
             });
         }
 
         /// <summary>
-        /// 3D version of <see cref="CutCellQuadratureOnCurvedGrids"/>, for grid resolution 1 and 2
+        /// 3D version of <see cref="CutCellQuadratureOnCurvedGrids"/>, on tricubic (<see cref="CellType.Cube_64"/>) and on exact polar
+        /// (<see cref="CellType.Cube_Polar"/>) cells, for grid resolution 1 and 2
         /// </summary>
 #if !DEBUG
         [Test]
 #endif
         public static void CutCellQuadratureOnCurvedGrids3D() {
             Assert.Multiple(delegate () {
-                foreach(int resolution in new[] { 1, 2 })
-                    CheckCutCellQuadrature(ConcentricCylinderOnWedge3D(resolution), levelSetDegree: 2);
+                foreach(CellType cellType in new[] { CellType.Cube_64, CellType.Cube_Polar }) {
+                    foreach(int resolution in new[] { 1, 2 })
+                        CheckCutCellQuadrature(ConcentricCylinderOnWedge3D(resolution, cellType), levelSetDegree: 2);
+                }
             });
         }
 
@@ -68,9 +76,16 @@ namespace BoSSS.Application.CurvedElementTests {
         const int QuadOrder = 12;
 
         /// <summary>
-        /// tolerance for the relative error against the exact values
+        /// tolerance for the relative error against the exact values, on polynomial cells (whose geometry deviates by about 1e-7)
+        /// and for level sets which are not represented exactly (the off-center circle)
         /// </summary>
         const double TolExact = 1.0e-6;
+
+        /// <summary>
+        /// tolerance for the relative error against the exact values on polar cells with a concentric interface:
+        /// both the cells and the level set (degree 2 in the reference coordinates) are exact, i.e. only roundoff remains
+        /// </summary>
+        const double TolExactPolar = 1.0e-12;
 
         /// <summary>
         /// tolerance for phase A + phase B against the whole grid, which must agree up to roundoff
@@ -88,7 +103,7 @@ namespace BoSSS.Application.CurvedElementTests {
 
         /// <summary>
         /// Computes all integrals of one test case with the cut-cell quadrature (Saye), prints them and checks them
-        /// - against the exact values of <paramref name="c"/> (relative error, <see cref="TolExact"/>) and
+        /// - against the exact values of <paramref name="c"/> (relative error, tolerance <see cref="CutCellCase.Tolerance"/>) and
         /// - phase A + phase B against the integral over the whole grid without the level set (<see cref="TolConsistency"/>).
         /// </summary>
         /// <param name="c">grid, level set and exact values</param>
@@ -124,13 +139,13 @@ namespace BoSSS.Application.CurvedElementTests {
                 double edgB = EdgeIntegral(gdat, edgesB, f);
                 double edgTotal = EdgeIntegral(gdat, edgesGrid, f);
 
-                CheckExact(caseName, $"phase A, integrand {name}", volA, c.VolumeA[i]);
-                CheckExact(caseName, $"phase B, integrand {name}", volB, c.VolumeB[i]);
-                CheckExact(caseName, $"interface, integrand {name}", surf, c.Interface[i]);
+                CheckExact(caseName, $"phase A, integrand {name}", volA, c.VolumeA[i], c.Tolerance);
+                CheckExact(caseName, $"phase B, integrand {name}", volB, c.VolumeB[i], c.Tolerance);
+                CheckExact(caseName, $"interface, integrand {name}", surf, c.Interface[i], c.Tolerance);
                 if(i == 0) {
                     // the exact edge integrals are only known for the integrand 1, i.e. the lengths (areas in 3D) of the edges
-                    CheckExact(caseName, $"edges A, integrand {name}", edgA, c.EdgesA);
-                    CheckExact(caseName, $"edges B, integrand {name}", edgB, c.EdgesB);
+                    CheckExact(caseName, $"edges A, integrand {name}", edgA, c.EdgesA, c.Tolerance);
+                    CheckExact(caseName, $"edges B, integrand {name}", edgB, c.EdgesB, c.Tolerance);
                 }
                 CheckSum(caseName, $"A+B vs. grid, integrand {name}", volA, volB, volTotal);
                 CheckSum(caseName, $"edges A+B vs. grid, integrand {name}", edgA, edgB, edgTotal);
@@ -157,11 +172,11 @@ namespace BoSSS.Application.CurvedElementTests {
         }
 
         /// <summary>
-        /// Check against an exact value: relative error |value - exact| / |exact|.
+        /// Check against an exact value: relative error |value - exact| / |exact|, with tolerance <paramref name="tol"/>.
         /// </summary>
-        static void CheckExact(string caseName, string what, double value, double exact) {
+        static void CheckExact(string caseName, string what, double value, double exact, double tol) {
             double relErr = Math.Abs(value - exact) / Math.Abs(exact);
-            CheckRelativeError(caseName, what, value, exact, relErr, TolExact);
+            CheckRelativeError(caseName, what, value, exact, relErr, tol);
         }
 
         /// <summary>
@@ -207,6 +222,9 @@ namespace BoSSS.Application.CurvedElementTests {
             public double EdgesA;
             /// <summary> exact total length (area in 3D) of the edges in phase B </summary>
             public double EdgesB;
+
+            /// <summary> tolerance for the relative error against the exact values </summary>
+            public double Tolerance = TolExact;
         }
 
         // geometry of the grids of CurvedWedgeHelpers.CreateGrid and CurvedWedgeHelpers.CreateGrid3D; must match
@@ -230,7 +248,7 @@ namespace BoSSS.Application.CurvedElementTests {
         /// Rotationally periodic wedge, 0 &lt;= φ &lt;= θ, with the concentric circle r = R as interface (phase A: r &lt; R);
         /// the exact values are integrals in polar coordinates, with x = r cos(φ) and dA = r dr dφ.
         /// </summary>
-        static CutCellCase ConcentricCircleOnWedge(int resolution) {
+        static CutCellCase ConcentricCircleOnWedge(int resolution, CellType cellType = CellType.Square_16) {
             double cos2 = Theta / 2 + Math.Sin(2 * Theta) / 4; // integral of cos(φ)^2 over [0, θ]
 
             // the edges: 10*resolution radial lines (the periodic ones counted once) and the arcs at the radial grid nodes
@@ -238,8 +256,8 @@ namespace BoSSS.Application.CurvedElementTests {
             double[] rNodes = RadialNodes(resolution);
 
             return new CutCellCase() {
-                Name = $"concentric circle on periodic wedge, resolution {resolution}",
-                Grid = CurvedWedgeHelpers.CreateGrid(resolution),
+                Name = $"concentric circle on periodic wedge, {cellType}, resolution {resolution}",
+                Grid = CurvedWedgeHelpers.CreateGrid(resolution, cellType: cellType),
                 LevelSet = (x, y, z) => x * x + y * y - R * R,
                 VolumeA = new[] {
                     0.5 * Theta * (R * R - r_i * r_i),                            // 1
@@ -254,7 +272,8 @@ namespace BoSSS.Application.CurvedElementTests {
                     R * R * Math.Sin(Theta),                                      // x
                     Math.Pow(R, 3) * cos2 },                                      // x^2
                 EdgesA = NoOfRadialLines * (R - r_i) + Theta * rNodes.Where(r => r < R).Sum(),
-                EdgesB = NoOfRadialLines * (r_o - R) + Theta * rNodes.Where(r => r > R).Sum()
+                EdgesB = NoOfRadialLines * (r_o - R) + Theta * rNodes.Where(r => r > R).Sum(),
+                Tolerance = cellType.IsPolar() ? TolExactPolar : TolExact
             };
         }
 
@@ -262,7 +281,7 @@ namespace BoSSS.Application.CurvedElementTests {
         /// Full ring, with an off-center circle (center (cx, cy), radius rho) as interface, which lies entirely inside the annulus
         /// (phase A: inside the circle).
         /// </summary>
-        static CutCellCase OffCenterCircleOnRing(int resolution) {
+        static CutCellCase OffCenterCircleOnRing(int resolution, CellType cellType) {
             const double rho = 0.3;
             double cx = 1.5 * Math.Cos(0.3), cy = 1.5 * Math.Sin(0.3); // not aligned with the grid lines for resolution 1 and 2
 
@@ -275,8 +294,8 @@ namespace BoSSS.Application.CurvedElementTests {
             double x2A = Math.PI * rho * rho * cx * cx + Math.PI * Math.Pow(rho, 4) / 4; // integral of x^2 over the disk
 
             return new CutCellCase() {
-                Name = $"off-center circle on full ring, resolution {resolution}",
-                Grid = CurvedWedgeHelpers.CreateGrid(resolution, fullRing: true),
+                Name = $"off-center circle on full ring, {cellType}, resolution {resolution}",
+                Grid = CurvedWedgeHelpers.CreateGrid(resolution, fullRing: true, cellType: cellType),
                 LevelSet = (x, y, z) => (x - cx) * (x - cx) + (y - cy) * (y - cy) - rho * rho,
                 VolumeA = new[] {
                     Math.PI * rho * rho,                                                   // 1
@@ -327,19 +346,20 @@ namespace BoSSS.Application.CurvedElementTests {
         /// all exact values are those of <see cref="ConcentricCircleOnWedge"/> times the height <see cref="Lz"/>; the faces additionally
         /// contain the cross sections z = const (4*resolution, the periodic ones counted once), each with the area of the 2D phase.
         /// </summary>
-        static CutCellCase ConcentricCylinderOnWedge3D(int resolution) {
+        static CutCellCase ConcentricCylinderOnWedge3D(int resolution, CellType cellType) {
             CutCellCase c2D = ConcentricCircleOnWedge(resolution); // only for the exact values
             int NoOfZFaces = 4 * resolution;
 
             return new CutCellCase() {
-                Name = $"concentric cylinder on periodic cylinder wedge, resolution {resolution}",
-                Grid = CurvedWedgeHelpers.CreateGrid3D(resolution),
+                Name = $"concentric cylinder on periodic cylinder wedge, {cellType}, resolution {resolution}",
+                Grid = CurvedWedgeHelpers.CreateGrid3D(resolution, cellType),
                 LevelSet = (x, y, z) => x * x + y * y - R * R,
                 VolumeA = c2D.VolumeA.Select(v => v * Lz).ToArray(),
                 VolumeB = c2D.VolumeB.Select(v => v * Lz).ToArray(),
                 Interface = c2D.Interface.Select(v => v * Lz).ToArray(),
                 EdgesA = c2D.EdgesA * Lz + NoOfZFaces * c2D.VolumeA[0],
-                EdgesB = c2D.EdgesB * Lz + NoOfZFaces * c2D.VolumeB[0]
+                EdgesB = c2D.EdgesB * Lz + NoOfZFaces * c2D.VolumeB[0],
+                Tolerance = cellType.IsPolar() ? TolExactPolar : TolExact
             };
         }
 

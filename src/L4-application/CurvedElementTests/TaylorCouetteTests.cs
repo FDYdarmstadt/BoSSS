@@ -9,6 +9,7 @@ using BoSSS.Application.XNSFE_Solver;
 using BoSSS.Foundation;
 using BoSSS.Foundation.Grid;
 using BoSSS.Foundation.Grid.Classic;
+using BoSSS.Foundation.Grid.RefElements;
 using BoSSS.Foundation.XDG;
 using BoSSS.Solution.AdvancedSolvers;
 using BoSSS.Solution.Control;
@@ -22,7 +23,9 @@ using NUnit.Framework;
 namespace BoSSS.Application.CurvedElementTests {
 
     /// <summary>
-    /// Steady laminar Taylor-Couette flow on the curved grids of <see cref="CurvedWedgeHelpers.CreateGrid"/> and <see cref="CurvedWedgeHelpers.CreateGrid3D"/>
+    /// Steady laminar Taylor-Couette flow on the curved grids of <see cref="CurvedWedgeHelpers.CreateGrid"/> and <see cref="CurvedWedgeHelpers.CreateGrid3D"/>,
+    /// each test on polynomial (bicubic <see cref="CellType.Square_16"/>, tricubic <see cref="CellType.Cube_64"/>) and on exact polar
+    /// (<see cref="CellType.Square_Polar"/>, <see cref="CellType.Cube_Polar"/>) cells
     /// </summary>
     [TestFixture]
     public static class TaylorCouetteTests {
@@ -62,8 +65,9 @@ namespace BoSSS.Application.CurvedElementTests {
         /// <param name="resolution">grid refinement level</param>
         /// <param name="convection">false: Stokes, true: Navier-Stokes</param>
         /// <param name="D">spatial dimension: 2 (wedge) or 3 (cylinder wedge, periodic in z)</param>
+        /// <param name="cellType">cell type of the grid</param>
         /// <param name="heat">true: edge tags with thermal boundary condition types, see <see cref="BuildHeatControl"/></param>
-        static TC BuildControl<TC>(int degree, int resolution, bool convection, int D, bool heat = false) where TC : XNSE_Control, new() {
+        static TC BuildControl<TC>(int degree, int resolution, bool convection, int D, CellType cellType, bool heat = false) where TC : XNSE_Control, new() {
             var C = new TC();
             C.DbPath = null;
             C.savetodb = false;
@@ -73,7 +77,7 @@ namespace BoSSS.Application.CurvedElementTests {
 
             var (innerWallTag, outerWallTag) = WallTags(heat);
             C.GridFunc = delegate () {
-                var grd = D == 3 ? CurvedWedgeHelpers.CreateGrid3D(resolution) : CurvedWedgeHelpers.CreateGrid(resolution, FullRing);
+                var grd = D == 3 ? CurvedWedgeHelpers.CreateGrid3D(resolution, cellType) : CurvedWedgeHelpers.CreateGrid(resolution, FullRing, cellType);
                 grd.DefineEdgeTags(delegate (double[] X) {
                     double r = Math.Sqrt(X[0] * X[0] + X[1] * X[1]);
                     double tol = 1.0e-3 * (r_o - r_i);
@@ -120,8 +124,8 @@ namespace BoSSS.Application.CurvedElementTests {
         /// Control object for XNSFE: Taylor-Couette flow (see <see cref="BuildControl"/>) and heat equation with convection,
         /// with the temperatures <see cref="T_i"/>, <see cref="T_o"/> at the inner and outer wall.
         /// </summary>
-        static XNSFE_Control BuildHeatControl(int degree, int resolution, int D) {
-            var C = BuildControl<XNSFE_Control>(degree, resolution, true, D, heat: true);
+        static XNSFE_Control BuildHeatControl(int degree, int resolution, int D, CellType cellType) {
+            var C = BuildControl<XNSFE_Control>(degree, resolution, true, D, cellType, heat: true);
 
             var (innerWallTag, outerWallTag) = WallTags(true);
             foreach(string spc in new[] { "A", "B" }) {
@@ -213,9 +217,11 @@ namespace BoSSS.Application.CurvedElementTests {
         /// </summary>
         /// <param name="degree">DG degree of the velocity</param>
         /// <param name="resolution">grid refinement level, see <see cref="CurvedWedgeHelpers.CreateGrid"/></param>
+        /// <param name="cellType">bicubic or exact polar cells</param>
         [Test]
-        public static void SteadyStokesOnPeriodicWedge([Values(1, 2, 3)] int degree, [Values(1, 2)] int resolution) {
-            SteadyTaylorCouette(degree, resolution, convection: false, D: 2);
+        public static void SteadyStokesOnPeriodicWedge([Values(1, 2, 3)] int degree, [Values(1, 2)] int resolution,
+            [Values(CellType.Square_16, CellType.Square_Polar)] CellType cellType) {
+            SteadyTaylorCouette(degree, resolution, convection: false, D: 2, cellType);
         }
 
         /// <summary>
@@ -223,31 +229,37 @@ namespace BoSSS.Application.CurvedElementTests {
         /// </summary>
         /// <param name="degree">DG degree of the velocity</param>
         /// <param name="resolution">grid refinement level, see <see cref="CurvedWedgeHelpers.CreateGrid"/></param>
+        /// <param name="cellType">bicubic or exact polar cells</param>
         [Test]
-        public static void SteadyNavierStokesOnPeriodicWedge([Values(1, 2, 3)] int degree, [Values(1, 2)] int resolution) {
-            SteadyTaylorCouette(degree, resolution, convection: true, D: 2);
+        public static void SteadyNavierStokesOnPeriodicWedge([Values(1, 2, 3)] int degree, [Values(1, 2)] int resolution,
+            [Values(CellType.Square_16, CellType.Square_Polar)] CellType cellType) {
+            SteadyTaylorCouette(degree, resolution, convection: true, D: 2, cellType);
         }
 
         /// <summary>
         /// Steady Stokes flow on the 3D cylinder wedge (periodic in z)
         /// </summary>
         /// <param name="degree">DG degree of the velocity</param>
+        /// <param name="cellType">tricubic or exact polar cells</param>
 #if !DEBUG
         [Test]
 #endif
-        public static void SteadyStokesOnPeriodicCylinderWedge([Values(1, 2, 3)] int degree) {
-            SteadyTaylorCouette(degree, 1, convection: false, D: 3);
+        public static void SteadyStokesOnPeriodicCylinderWedge([Values(1, 2, 3)] int degree,
+            [Values(CellType.Cube_64, CellType.Cube_Polar)] CellType cellType) {
+            SteadyTaylorCouette(degree, 1, convection: false, D: 3, cellType);
         }
 
         /// <summary>
         /// Steady Navier-Stokes flow on the 3D cylinder wedge (periodic in z)
         /// </summary>
         /// <param name="degree">DG degree of the velocity</param>
+        /// <param name="cellType">tricubic or exact polar cells</param>
 #if !DEBUG
         [Test]
 #endif
-        public static void SteadyNavierStokesOnPeriodicCylinderWedge([Values(1, 2, 3)] int degree) {
-            SteadyTaylorCouette(degree, 1, convection: true, D: 3);
+        public static void SteadyNavierStokesOnPeriodicCylinderWedge([Values(1, 2, 3)] int degree,
+            [Values(CellType.Cube_64, CellType.Cube_Polar)] CellType cellType) {
+            SteadyTaylorCouette(degree, 1, convection: true, D: 3, cellType);
         }
 
         /// <summary>
@@ -256,28 +268,32 @@ namespace BoSSS.Application.CurvedElementTests {
         /// (convection with the velocity as parameter, rotated across periodic edges).
         /// </summary>
         /// <param name="degree">DG degree of velocity and temperature</param>
+        /// <param name="cellType">bicubic or exact polar cells</param>
         [Test]
-        public static void SteadyHeatOnPeriodicWedge([Values(1, 2)] int degree) {
-            SteadyHeatTaylorCouette(degree, 1, D: 2);
+        public static void SteadyHeatOnPeriodicWedge([Values(1, 2)] int degree,
+            [Values(CellType.Square_16, CellType.Square_Polar)] CellType cellType) {
+            SteadyHeatTaylorCouette(degree, 1, D: 2, cellType);
         }
 
         /// <summary>
         /// Steady Navier-Stokes flow with heat equation (XNSFE) on the 3D cylinder wedge (periodic in z)
         /// </summary>
         /// <param name="degree">DG degree of velocity and temperature</param>
+        /// <param name="cellType">tricubic or exact polar cells</param>
 #if !DEBUG
         [Test]
 #endif
-        public static void SteadyHeatOnPeriodicCylinderWedge([Values(1, 2, 3)] int degree) {
-            SteadyHeatTaylorCouette(degree, 1, D: 3);
+        public static void SteadyHeatOnPeriodicCylinderWedge([Values(1, 2, 3)] int degree,
+            [Values(CellType.Cube_64, CellType.Cube_Polar)] CellType cellType) {
+            SteadyHeatTaylorCouette(degree, 1, D: 3, cellType);
         }
 
         /// <summary>
         /// Common implementation of the tests with heat equation, in 2D and 3D.
         /// </summary>
-        static void SteadyHeatTaylorCouette(int degree, int resolution, int D) {
-            var C = BuildHeatControl(degree, resolution, D);
-            string tag = $"Navier-Stokes and heat, {D}D, degree {degree}, resolution {resolution}";
+        static void SteadyHeatTaylorCouette(int degree, int resolution, int D, CellType cellType) {
+            var C = BuildHeatControl(degree, resolution, D, cellType);
+            string tag = $"Navier-Stokes and heat, {D}D, {cellType}, degree {degree}, resolution {resolution}";
 
             using(var solver = new XNSFE()) {
                 solver.Init(C);
@@ -308,9 +324,9 @@ namespace BoSSS.Application.CurvedElementTests {
         /// <summary>
         /// Common implementation of the Stokes and Navier-Stokes tests, in 2D and 3D.
         /// </summary>
-        static void SteadyTaylorCouette(int degree, int resolution, bool convection, int D) {
-            var C = BuildControl<XNSE_Control>(degree, resolution, convection, D);
-            string tag = $"{(convection ? "Navier-Stokes" : "Stokes")}, {D}D, degree {degree}, resolution {resolution}";
+        static void SteadyTaylorCouette(int degree, int resolution, bool convection, int D, CellType cellType) {
+            var C = BuildControl<XNSE_Control>(degree, resolution, convection, D, cellType);
+            string tag = $"{(convection ? "Navier-Stokes" : "Stokes")}, {D}D, {cellType}, degree {degree}, resolution {resolution}";
 
             using(var solver = new XNSE()) {
                 solver.Init(C);

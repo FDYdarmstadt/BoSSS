@@ -518,6 +518,12 @@ namespace BoSSS.Foundation.Grid.Classic {
                 bb.Clear();
 
                 Cell Cj = this.GetCell(j);
+                if (Cj.Type.IsPolar()) {
+                    // the interpolation nodes (i.e. the vertices) alone would miss the bulge of the arcs
+                    PolarCellMapping.AddToBoundingBox(Cj.TransformationParams, bb);
+                    return;
+                }
+
                 RefElement Kref = this.GetRefElement(j);
                 NodeSet verticesLoc = Kref.GetInterpolationNodes(Cj.Type);
 

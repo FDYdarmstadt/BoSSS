@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using BoSSS.Application.XdgPoisson3;
+using BoSSS.Foundation.Grid.RefElements;
 using BoSSS.Solution.AdvancedSolvers;
 using BoSSS.Solution.Control;
 using ilPSP;
@@ -57,14 +58,15 @@ namespace BoSSS.Application.CurvedElementTests {
         /// control object: periodic wedge (2D) or cylinder wedge (3D, also periodic in z), concentric interface r = <paramref name="R"/>
         /// (a cylinder in 3D), homogeneous Dirichlet at r = r_i and r = r_o; the exact solution does not depend on z
         /// </summary>
-        static XdgPoisson3Control BuildControl(int degree, int resolution, double R, int D) {
+        /// <param name="cellType">cell type of the grid</param>
+        static XdgPoisson3Control BuildControl(int degree, int resolution, double R, int D, CellType cellType) {
             var C = new XdgPoisson3Control();
             C.DbPath = null;
             C.savetodb = false;
             C.ProjectName = "CurvedElementTests/Poisson";
 
             C.SetDGdegree(degree);
-            C.GridFunc = () => D == 3 ? CurvedWedgeHelpers.CreateGrid3D(resolution) : CurvedWedgeHelpers.CreateGrid(resolution);
+            C.GridFunc = () => D == 3 ? CurvedWedgeHelpers.CreateGrid3D(resolution, cellType) : CurvedWedgeHelpers.CreateGrid(resolution, cellType: cellType);
 
             C.MU_A = MU_A;
             C.MU_B = MU_B;
@@ -93,41 +95,67 @@ namespace BoSSS.Application.CurvedElementTests {
         /// Since the operator has only a scalar unknown, this also checks the rotation of its gradient across the rotationally
         /// periodic edges of the wedge (`ApplyPeriodicRotation` in `LECEdgeQuadrature2`); without it, the error does not converge.
         /// The interface cuts no cell close to a grid line, i.e. there is no cell agglomeration.
+        /// On bicubic (<see cref="CellType.Square_16"/>) and on exact polar (<see cref="CellType.Square_Polar"/>) cells.
         /// </summary>
         [Test]
         public static void ConcentricInterfaceConvergence() {
-            ConcentricInterfaceConvergence(D: 2, R: 1.4, agglomeration: false);
+            Assert.Multiple(delegate () {
+                foreach(CellType cellType in CellTypes2D)
+                    ConcentricInterfaceConvergence(D: 2, R: 1.4, agglomeration: false, cellType);
+            });
         }
 
         /// <summary>
+        /// cell types of the 2D tests
+        /// </summary>
+        static readonly CellType[] CellTypes2D = new[] { CellType.Square_16, CellType.Square_Polar };
+
+        /// <summary>
+        /// cell types of the 3D tests
+        /// </summary>
+        static readonly CellType[] CellTypes3D = new[] { CellType.Cube_64, CellType.Cube_Polar };
+
+        /// <summary>
         /// 3D version of <see cref="ConcentricInterfaceConvergence()"/>: concentric cylinder on the cylinder wedge
-        /// (rotationally periodic and periodic in z); only in Release, as the other 3D tests
+        /// (rotationally periodic and periodic in z), on tricubic (<see cref="CellType.Cube_64"/>) and on exact polar
+        /// (<see cref="CellType.Cube_Polar"/>) cells; only in Release, as the other 3D tests
         /// </summary>
 #if !DEBUG
         [Test]
 #endif
         public static void ConcentricInterfaceConvergence3D() {
-            ConcentricInterfaceConvergence(D: 3, R: 1.4, agglomeration: false);
+            Assert.Multiple(delegate () {
+                foreach(CellType cellType in CellTypes3D)
+                    ConcentricInterfaceConvergence(D: 3, R: 1.4, agglomeration: false, cellType);
+            });
         }
 
         /// <summary>
         /// as <see cref="ConcentricInterfaceConvergence()"/>, but with the interface r = 1.255 close to the grid line r = 1.25:
         /// for resolution 1, 2 and 3, the cut cells outside of this line have a volume fraction of phase A between 0.02 and 0.06,
         /// i.e. below the agglomeration threshold (0.1), and are agglomerated to their inner neighbors (nonlinear cells).
+        /// On bicubic (<see cref="CellType.Square_16"/>) and on exact polar (<see cref="CellType.Square_Polar"/>) cells.
         /// </summary>
         [Test]
         public static void ConcentricInterfaceAgglomeration() {
-            ConcentricInterfaceConvergence(D: 2, R: 1.255, agglomeration: true);
+            Assert.Multiple(delegate () {
+                foreach(CellType cellType in CellTypes2D)
+                    ConcentricInterfaceConvergence(D: 2, R: 1.255, agglomeration: true, cellType);
+            });
         }
 
         /// <summary>
-        /// 3D version of <see cref="ConcentricInterfaceAgglomeration()"/>; only in Release, as the other 3D tests
+        /// 3D version of <see cref="ConcentricInterfaceAgglomeration()"/>, on tricubic (<see cref="CellType.Cube_64"/>) and on exact polar
+        /// (<see cref="CellType.Cube_Polar"/>) cells; only in Release, as the other 3D tests
         /// </summary>
 #if !DEBUG
         [Test]
 #endif
         public static void ConcentricInterfaceAgglomeration3D() {
-            ConcentricInterfaceConvergence(D: 3, R: 1.255, agglomeration: true);
+            Assert.Multiple(delegate () {
+                foreach(CellType cellType in CellTypes3D)
+                    ConcentricInterfaceConvergence(D: 3, R: 1.255, agglomeration: true, cellType);
+            });
         }
 
         /// <summary>
@@ -136,18 +164,22 @@ namespace BoSSS.Application.CurvedElementTests {
         /// <param name="D">spatial dimension</param>
         /// <param name="R">radius of the interface</param>
         /// <param name="agglomeration">whether cell agglomeration is expected (for each resolution) or not (for none)</param>
-        static void ConcentricInterfaceConvergence(int D, double R, bool agglomeration) {
+        /// <param name="cellType">cell type of the grid</param>
+        static void ConcentricInterfaceConvergence(int D, double R, bool agglomeration, CellType cellType) {
             const int degree = 2;
             int[] resolutions = new[] { 1, 2, 3 };
 
             double[] hS = new double[resolutions.Length];
             double[] errS = new double[resolutions.Length];
             int[] NoOfAgglom = new int[resolutions.Length];
+            double[] runtimeS = new double[resolutions.Length];
             for(int i = 0; i < resolutions.Length; i++) {
                 using(var solver = new XdgPoisson3Main()) {
-                    var C = BuildControl(degree, resolutions[i], R, D);
+                    var C = BuildControl(degree, resolutions[i], R, D, cellType);
+                    var stw = System.Diagnostics.Stopwatch.StartNew();
                     solver.Init(C);
                     solver.RunSolverMode();
+                    runtimeS[i] = stw.Elapsed.TotalSeconds;
                     errS[i] = (double)solver.QueryHandler.QueryResults["L2_ERR_HMF"];
 
                     // number of agglomerated cut cells, with the settings of the solver (quadrature order of the operator: 2*degree)
@@ -157,10 +189,10 @@ namespace BoSSS.Application.CurvedElementTests {
                 hS[i] = 1.0 / resolutions[i];
             }
 
-            Console.WriteLine($"{D}D, concentric interface r = {R}, degree {degree}:");
+            Console.WriteLine($"{D}D, {cellType}, concentric interface r = {R}, degree {degree}:");
             for(int i = 0; i < resolutions.Length; i++) {
                 string rate = i > 0 ? $"{Math.Log(errS[i - 1] / errS[i]) / Math.Log(hS[i - 1] / hS[i]):0.##}" : "-";
-                Console.WriteLine($"  resolution {resolutions[i]}: L2 error {errS[i]:0.####e-00}, rate {rate}, agglomerated cells {NoOfAgglom[i]}");
+                Console.WriteLine($"  resolution {resolutions[i]}: L2 error {errS[i]:0.####e-00}, rate {rate}, agglomerated cells {NoOfAgglom[i]}, runtime {runtimeS[i]:0.##} s");
             }
             double slope = hS.LogLogRegressionSlope(errS);
             Console.WriteLine($"  convergence slope (regression): {slope:0.##}, expected about {degree + 1}");
