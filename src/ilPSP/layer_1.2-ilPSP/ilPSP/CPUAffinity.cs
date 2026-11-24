@@ -294,7 +294,7 @@ namespace ilPSP.Utils {
         /// <param name="allequal">
         /// if true, all MPI ranks on the current Compute Node are assigned to the same CPUs.
         /// </param>
-        /// <param name="allequal">
+        /// <param name="disjoint">
         /// if true, all MPI ranks on the current Compute Node have exclusive sets of CPUs.
         /// </param>        
         /// <returns>

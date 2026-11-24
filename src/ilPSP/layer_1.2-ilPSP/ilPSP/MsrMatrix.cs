@@ -227,7 +227,7 @@ namespace ilPSP.LinSolvers {
         /// <summary>
         /// writes this matrix to a file (binary format, using 
         /// serialization and
-        /// an <see cref="BinaryFormatter"/>);
+        /// an <c>BinaryFormatter</c>);
         /// Mainly for debugging purposes;
         /// </summary>
         /// <param name="path"></param>
