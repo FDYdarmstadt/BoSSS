@@ -1,4 +1,5 @@
 ﻿using BoSSS.Foundation;
+using BoSSS.Foundation.Grid.Classic;
 using BoSSS.Foundation.IO;
 using ilPSP;
 using ilPSP.Tracing;
@@ -44,6 +45,10 @@ namespace BoSSS.Solution.Statistic {
             using(var tr = new FuncTrace()) {
                 tr.Info($"ComputeErrors {fields[0].Select(f => f.Identification).ToConcatString("", ", ", "")} in norm {nt}...");
 
+                if(nt.IsAutomatic()) {
+                    ComputeErrors(fields, out GridRes, out __DOFs, out Errors, fields[0].Select(f => nt).ToArray());
+                    return;
+                }
 
                 switch (nt) {
                     case NormType.H1_approximate:
@@ -110,6 +115,7 @@ namespace BoSSS.Solution.Statistic {
             NormType[] ntS) {
             using (var tr = new FuncTrace()) {
                 tr.Info($"ComputeErrors {fields[0].Select(f => f.Identification).ToConcatString("", ", ", "")} in norms {ntS.ToConcatString("", ",", "")}...");
+                ntS = ResolveAutomatic(fields, ntS, out _);
 
 
                 bool isApproxNorm(NormType nt) {
@@ -209,6 +215,14 @@ namespace BoSSS.Solution.Statistic {
             using(var tr = new FuncTrace()) {
                 tr.InfoToConsole = false;
                 tr.Info($"ComputeErrors {FieldsToCompare.ToConcatString("",", ","")} in norm {nt}...");
+
+                if(nt.IsAutomatic() || nt == NormType.H1_embedded) {
+                    // load the fields, sorted by mesh resolution, then compute with the field-based driver
+                    var fields = LoadSortedFields(FieldsToCompare, timestepS, out timestepIds);
+                    ComputeErrors(fields, out GridRes, out __DOFs, out Errors, fields[0].Select(f => nt).ToArray());
+                    return;
+                }
+
                 switch (nt) {
                     case NormType.H1_approximate:
                     DGFieldComparisonNonEmb.ComputeErrors_H1(FieldsToCompare, timestepS, out GridRes, out __DOFs, out Errors, out timestepIds);
@@ -234,6 +248,61 @@ namespace BoSSS.Solution.Statistic {
                     throw new NotImplementedException();
                 }
             }
+        }
+
+        /// <summary>
+        /// Loads the fields <paramref name="FieldsToCompare"/> of the time-steps <paramref name="timestepS"/>,
+        /// sorted by the number of cells (coarse to fine); of time-steps with equal number of cells, only one is kept
+        /// (same rule as in <see cref="DGFieldComparisonNonEmb"/>).
+        /// </summary>
+        static List<IEnumerable<DGField>> LoadSortedFields(IEnumerable<string> FieldsToCompare, IEnumerable<ITimestepInfo> timestepS, out Guid[] timestepIds) {
+            var tsS = timestepS.ToArray();
+            var fields = tsS.Select(ts => (IEnumerable<DGField>)FieldsToCompare.Select(name => ts.Fields.Single(f => f.Identification == name)).ToArray()).ToList();
+            var order = fields.Count.ForLoop(i => i).OrderBy(i => fields[i].First().GridDat.CellPartitioning.TotalLength).ToList();
+
+            // filter equal grids
+            while(order.Count >= 2
+                && fields[order[order.Count - 1]].First().GridDat.CellPartitioning.TotalLength == fields[order[order.Count - 2]].First().GridDat.CellPartitioning.TotalLength) {
+                order.RemoveAt(order.Count - 2);
+            }
+
+            timestepIds = order.Select(i => tsS[i].ID).ToArray();
+            return order.Select(i => fields[i]).ToList();
+        }
+
+        /// <summary>
+        /// Replaces the method-automatic norms (<see cref="NormType.L2"/>, <see cref="NormType.L2noMean"/>, <see cref="NormType.H1"/>)
+        /// in <paramref name="ntS"/> by the embedded variant, if all meshes are nested in the finest one (<see cref="MeshNesting.AreNested"/>),
+        /// else by the approximate variant; explicit norms are returned unchanged.
+        /// </summary>
+        /// <param name="fields">
+        /// - outer enumeration: sequence of meshes;
+        /// - inner enumeration: a set of fields on the same mesh level
+        /// </param>
+        /// <param name="ntS">norm per field</param>
+        /// <param name="nested">
+        /// on exit, the result of the nestedness test (also false if it was not required).
+        /// </param>
+        public static NormType[] ResolveAutomatic(IList<IEnumerable<DGField>> fields, NormType[] ntS, out bool nested) {
+            nested = false;
+            if(!ntS.Any(nt => nt.IsAutomatic()))
+                return ntS;
+
+            GridData[] grids = fields.Select(ff => GridHelper.ExtractGridData(ff.First().GridDat)).ToArray();
+            GridData finest = grids.OrderBy(g => g.CellPartitioning.TotalLength).Last();
+            nested = true;
+            foreach(var g in grids) {
+                if(object.ReferenceEquals(g, finest))
+                    continue;
+                if(!MeshNesting.AreNested(finest, g)) {
+                    nested = false;
+                    break;
+                }
+            }
+            bool _nested = nested;
+            var ret = ntS.Select(nt => nt.Resolve(_nested)).ToArray();
+            Console.WriteLine($"Automatic norm selection: meshes are {(nested ? "" : "not ")}nested -> {(nested ? "embedded" : "approximate")} comparison (norms: {ret.ToConcatString("", ", ", "")}).");
+            return ret;
         }
     }
 }

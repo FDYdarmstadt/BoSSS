@@ -107,7 +107,7 @@ namespace BoSSS.Application.SipPoisson {
             R.FieldOptions.Add("T", new FieldOpts() { Degree = 2, SaveToDB = FieldOpts.SaveToDBOpt.TRUE });
             R.FieldOptions.Add("Tex", new FieldOpts() { Degree = 4 });
             R.InitialValues_Evaluators.Add("RHS", X => 0.0);
-            R.ExactSolutions_Evaluators.Add("Tex", X => (Math.Log(X[0].Pow2() + X[1].Pow2()) / Math.Log(4.0)) + 1.0);
+            R.ExactSolutions_Evaluators.Add("T", X => (Math.Log(X[0].Pow2() + X[1].Pow2()) / Math.Log(4.0)) + 1.0);
             R.LinearSolver = solverCode.GetConfig();
             R.SuperSampling = 2;
 
@@ -142,7 +142,7 @@ namespace BoSSS.Application.SipPoisson {
             R.FieldOptions.Add("T", new FieldOpts() { Degree = 2, SaveToDB = FieldOpts.SaveToDBOpt.TRUE });
             R.FieldOptions.Add("Tex", new FieldOpts() { Degree = 4 });
             R.InitialValues_Evaluators.Add("RHS", X => 1.0);
-            R.ExactSolutions_Evaluators.Add("Tex", X => 1.0 / 6.0 * (X[0]*X[0]+ X[1] * X[1] + X[2]*X[2]) + 5.0/6.0);
+            R.ExactSolutions_Evaluators.Add("T", X => 1.0 / 6.0 * (X[0]*X[0]+ X[1] * X[1] + X[2]*X[2]) + 5.0/6.0);
             R.LinearSolver = LinearSolverCode.direct_pardiso.GetConfig();
             R.SuperSampling = 2;
             
@@ -205,7 +205,7 @@ namespace BoSSS.Application.SipPoisson {
 
             RR.SetDGdegree(pDG);
             RR.InitialValues.Add("RHS", new Formula("X => 1.0"));
-            RR.ExactSolutions.Add("Tex", new Formula("X => (0.5 * X[0]*X[0] - 10 * X[0])"));
+            RR.ExactSolutions.Add("T", new Formula("X => (0.5 * X[0]*X[0] - 10 * X[0])"));
             
             RR.GridFunc = delegate () {
                 double[] xNodes = CreateNodes(xRes, xStretch, 0, 10);
@@ -254,7 +254,7 @@ namespace BoSSS.Application.SipPoisson {
             R.FieldOptions.Add("T", new FieldOpts() { Degree = DGdegree, SaveToDB = FieldOpts.SaveToDBOpt.TRUE });
             R.FieldOptions.Add("Tex", new FieldOpts() { Degree = DGdegree });
             R.InitialValues_Evaluators.Add("RHS", X => 1.0);
-            R.ExactSolutions_Evaluators.Add("Tex", X => (0.5 * X[0].Pow2() - 10 * X[0]));
+            R.ExactSolutions_Evaluators.Add("T", X => (0.5 * X[0].Pow2() - 10 * X[0]));
             
             R.GridFunc = delegate () {
                 double[] xNodes = CreateNodes(xRes, xStretch, 0, +10);
@@ -403,7 +403,7 @@ namespace BoSSS.Application.SipPoisson {
             R.FieldOptions.Add("T", new FieldOpts() { Degree = deg, SaveToDB = FieldOpts.SaveToDBOpt.TRUE });
             R.FieldOptions.Add("Tex", new FieldOpts() { Degree = deg + 2 });
             R.InitialValues_Evaluators.Add("RHS", X => -Math.Sin(X[0]));
-            R.ExactSolutions_Evaluators.Add("Tex", X => Math.Sin(X[0]));
+            R.ExactSolutions_Evaluators.Add("T", X => Math.Sin(X[0]));
             R.LinearSolver = solver_name.GetConfig();
             R.GridPartType = GridPartType.Hilbert;
             // exp_Kcycle_schwarz
@@ -507,7 +507,7 @@ namespace BoSSS.Application.SipPoisson {
             R.FieldOptions.Add("T", new FieldOpts() { Degree = deg, SaveToDB = FieldOpts.SaveToDBOpt.TRUE });
             R.FieldOptions.Add("Tex", new FieldOpts() { Degree = deg + 2 });
             R.InitialValues_Evaluators.Add("RHS", exRhs);
-            R.ExactSolutions_Evaluators.Add("Tex", exSol);
+            R.ExactSolutions_Evaluators.Add("T", exSol);
             R.LinearSolver = LinearSolverCode.direct_mumps.GetConfig();
             
             R.GridFunc = delegate () {
@@ -708,7 +708,7 @@ namespace BoSSS.Application.SipPoisson {
             R.FieldOptions.Add("T", new FieldOpts() { Degree = deg, SaveToDB = FieldOpts.SaveToDBOpt.TRUE });
             R.FieldOptions.Add("Tex", new FieldOpts() { Degree = deg + 1 });
             R.InitialValues_Evaluators.Add("RHS", exRhs);
-            R.ExactSolutions_Evaluators.Add("Tex", exSol);
+            R.ExactSolutions_Evaluators.Add("T", exSol);
             R.LinearSolver = LinearSolverCode.direct_pardiso.GetConfig();
 
             R.GridFunc = delegate () {

@@ -216,7 +216,7 @@ namespace BoSSS.Application.SipPoisson {
 
                 if(this.ExactSolutionProvided) {
                     Tex.Clear();
-                    Tex.ProjectField(this.Control.ExactSolutions_Evaluators["Tex"]);
+                    Tex.ProjectField(this.Control.ExactSolutions_Evaluators["T"]); // the exact solution is specified for field "T", "Tex" is its projection
 
                     RHS.Clear();
                     RHS.ProjectField(this.Control.InitialValues_Evaluators["RHS"]);

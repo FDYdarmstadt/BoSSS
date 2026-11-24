@@ -2096,7 +2096,10 @@ namespace BoSSS.Solution {
 
                 // pass 2: TraceDG/XDG fields (after tracker update)
                 // =================================================
-                foreach(var val in this.Control.InitialValues_EvaluatorsVec) {
+                // Species-specific values `field#species` take precedence over `field` (which applies to all species):
+                // therefore, keys without '#' are projected first, so that they cannot overwrite a species-specific value
+                // (OrderBy is stable, i.e. the order is otherwise unchanged).
+                foreach(var val in this.Control.InitialValues_EvaluatorsVec.OrderBy(kv => kv.Key.Contains('#') ? 1 : 0)) {
                     string DesiredFieldName = val.Key;
                     ScalarFunction Function = val.Value.SetTime(time);
 

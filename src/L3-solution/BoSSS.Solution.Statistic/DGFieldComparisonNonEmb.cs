@@ -235,19 +235,21 @@ namespace BoSSS.Solution.Statistic {
             ComputeErrors(normTypes.Select(nt => NormFactory(nt)).ToArray(), __fields, out GridRes, out __DOFs, out Errors);
         }
 
-        static double DistFunc_L2nomean(ConventionalDGField coarse, ConventionalDGField fine) {
+        // Note: the distance functions dispatch DG/XDG, see `DGField_Norms.L2Distance(DGField, DGField, bool)` and `DGField_Norms.H1Distance(DGField, DGField)`.
+
+        static double DistFunc_L2nomean(DGField coarse, DGField fine) {
             return coarse.L2Distance(fine, IgnoreMeanValue: true);
         }
 
-        static double DistFunc_L2(ConventionalDGField coarse, ConventionalDGField fine) {
+        static double DistFunc_L2(DGField coarse, DGField fine) {
             return coarse.L2Distance(fine);
         }
 
-        static double DistFunc_H1(ConventionalDGField coarse, ConventionalDGField fine) {
+        static double DistFunc_H1(DGField coarse, DGField fine) {
             return coarse.H1Distance(fine);
         }
 
-        static Func<ConventionalDGField, ConventionalDGField, double> NormFactory(NormType nt) {
+        static Func<DGField, DGField, double> NormFactory(NormType nt) {
             switch (nt) {
                 case NormType.H1_approximate:
                     return DistFunc_H1;
@@ -268,7 +270,7 @@ namespace BoSSS.Solution.Statistic {
         /// <summary>
         /// computation based on time-steps
         /// </summary>
-        static void ComputeErrors(Func<ConventionalDGField, ConventionalDGField, double> distFunc,
+        static void ComputeErrors(Func<DGField, DGField, double> distFunc,
             IEnumerable<string> FieldsToCompare,
             IEnumerable<ITimestepInfo> timestepS,
             out double[] GridRes,
@@ -292,7 +294,7 @@ namespace BoSSS.Solution.Statistic {
         /// <summary>
         /// computation based on time-steps
         /// </summary>
-        static void ComputeErrors(Func<ConventionalDGField, ConventionalDGField, double>[] distFuncS,
+        static void ComputeErrors(Func<DGField, DGField, double>[] distFuncS,
           IEnumerable<string> FieldsToCompare,
           IEnumerable<ITimestepInfo> timestepS,
           out double[] GridRes,
@@ -349,7 +351,7 @@ namespace BoSSS.Solution.Statistic {
         /// <summary>
         /// computation based on DG-fields
         /// </summary>
-        static void ComputeErrors(Func<ConventionalDGField, ConventionalDGField, double> distFunc,
+        static void ComputeErrors(Func<DGField, DGField, double> distFunc,
             IList<IEnumerable<DGField>> __fields,
             out double[] GridRes,
             out Dictionary<string, long[]> __DOFs,
@@ -368,7 +370,7 @@ namespace BoSSS.Solution.Statistic {
         /// <summary>
         /// computation based on DG-fields
         /// </summary>
-        static void ComputeErrors(Func<ConventionalDGField, ConventionalDGField, double>[] distFuncS,
+        static void ComputeErrors(Func<DGField, DGField, double>[] distFuncS,
             IList<IEnumerable<DGField>> __fields,
             out double[] GridRes,
             out Dictionary<string, long[]> __DOFs,
@@ -430,11 +432,11 @@ namespace BoSSS.Solution.Statistic {
                         //Console.WriteLine("Computing L2 error of '{0}' on level {1} ...", Identification, iLevel);
                         tr.Info(string.Format("Computing L2 error of '{0}' on level {1} ...", Identification, iLevel));
 
-                        ConventionalDGField fine = (ConventionalDGField)(fields.Last().Single(fi => fi.Identification == Identification));
-                        ConventionalDGField coarse = (ConventionalDGField)(fields.ElementAt(iLevel).Single(fi => fi.Identification == Identification));
+                        DGField fine = fields.Last().Single(fi => fi.Identification == Identification);
+                        DGField coarse = fields.ElementAt(iLevel).Single(fi => fi.Identification == Identification);
 
                         L2Error[iLevel] = distFuncS[iField](coarse, fine);
-                        dof[iLevel] = coarse.Mapping.TotalLength;
+                        dof[iLevel] = (coarse is ConventionalDGField) ? coarse.Mapping.TotalLength : coarse.Mapping.GetTotalNoOfDOFs(); // for XDG fields, `TotalLength` counts all species in all cells
 
                         //Console.WriteLine("done (Error is {0:0.####E-00}).", L2Error[iLevel]);
                         tr.Info(string.Format("done '{0}' on level {1} (Error is {2:0.####E-00}, dof {3}, h is {4}).", Identification, iLevel, L2Error[iLevel], dof[iLevel], GridRes[iLevel]));
