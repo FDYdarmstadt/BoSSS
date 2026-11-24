@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 using ilPSP;
+using BoSSS.Application.FileBasedApps;
 using BoSSS.Platform;
 using BoSSS.Solution.Gnuplot;
 using System.Drawing;
@@ -52,12 +53,7 @@ namespace BoSSS.Application.BoSSSpad {
     /// <summary>
     /// Spice up Gnuplot.
     /// </summary>
-    public static partial class BoSSSpadGnuplotExtensions {
-
-        static partial void OnPlotOutput(object displayValue);
-
-
-
+    public static class BoSSSpadGnuplotExtensions {
 
         /// <summary>
         /// Hack for <see cref="PlotNow(Gnuplot)"/>
@@ -112,7 +108,8 @@ namespace BoSSS.Application.BoSSSpad {
                 //return gp.PlotGIF();
             } else if(PlotMode == PlotNowMode.SVG) {
                 var svg = gp.PlotSVG();
-                OnPlotOutput(svg);
+                if (HtmlOutput.IsActive)
+                    HtmlOutput.WriteSvg(svg.Value);
                 return svg;
             } else {
                 throw new NotImplementedException("Unknown option: " + PlotMode);
@@ -151,7 +148,8 @@ namespace BoSSS.Application.BoSSSpad {
                 return cl;
             } else {
                 var svg = cl.PreviewSVG();
-                OnPlotOutput(svg);
+                if (HtmlOutput.IsActive)
+                    HtmlOutput.WriteSvg(svg.Value);
                 return svg;
             }
         }
