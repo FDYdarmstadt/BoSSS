@@ -159,25 +159,17 @@ namespace BoSSS.Application.SipPoisson {
         public Type EnsureReference = typeof(ForeignGridValue);
 
 
-
+        bool ExactSolutionProvided => this.Control.ExactSolutions_Evaluators.ContainsKey("T");
+            
 
         /// <summary>
         /// Sets the multigrid coloring
         /// </summary>
         protected override void SetInitial(double t) {
-            /*
-#if !DEBUG
-            //this will suppress exception prompts
-            //Workaround to prevent disturbance while executing batch-client
-            if (this.Control.SuppressExceptionPrompt) {
-                AppDomain currentDomain = AppDomain.CurrentDomain;
-                currentDomain.UnhandledException += new UnhandledExceptionEventHandler(MyHandler);
-            }
-#endif
-            */
             base.SetInitial(t);
 
-
+            if(ExactSolutionProvided)
+                this.Tex.ProjectField(Control.ExactSolutions_EvaluatorsVec["T"].SetTime(t));
 
             //TexactFine = (SinglePhaseField)(GetDatabase().Sessions.First().Timesteps.Last().Fields.Where(fi => fi.Identification == "T"));
         }
@@ -222,9 +214,9 @@ namespace BoSSS.Application.SipPoisson {
 
 
 
-                if(Control.ExactSolution_provided) {
+                if(this.ExactSolutionProvided) {
                     Tex.Clear();
-                    Tex.ProjectField(this.Control.InitialValues_Evaluators["Tex"]);
+                    Tex.ProjectField(this.Control.ExactSolutions_Evaluators["Tex"]);
 
                     RHS.Clear();
                     RHS.ProjectField(this.Control.InitialValues_Evaluators["RHS"]);
@@ -283,7 +275,7 @@ namespace BoSSS.Application.SipPoisson {
                 }
 
 
-                if(base.Control.ExactSolution_provided) {
+                if(this.ExactSolutionProvided) {
                     Error.Clear();
                     Error.AccLaidBack(1.0, Tex);
                     Error.AccLaidBack(-1.0, T);
