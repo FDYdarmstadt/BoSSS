@@ -7,7 +7,10 @@ namespace BoSSS.Application.ExternalBinding.CodeGen {
     [TestFixture]
     public static class Test {
         /// <summary>Regeneration is deterministic, preserves unrelated files and emits both sides.</summary>
-        [Test]
+        // Temporarily disabled (2026-11-25): fails sporadically in the GitLab pipeline because files in the CI deployment
+        // directory (CIFS mount /fdygitrunner on the fdycluster nodes; TMPDIR points there) are sometimes read back
+        // corrupted. To be re-enabled in a follow-up MR, together with the disabled tests in DatabaseTests.DBDriverTests.
+        //[Test]
         public static void RunGenerator() {
             string directory = Path.Combine(Path.GetTempPath(), "BoSSS-codegen-" + Guid.NewGuid());
             Directory.CreateDirectory(directory);
