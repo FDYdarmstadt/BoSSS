@@ -150,11 +150,21 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("XDGagglomeration/XDGagglomeration.ipynb");
         }
 
+        /// <summary>Runs a file-based app through the tutorial test runner.</summary>
+        [NUnitFileToCopyHack("FileBasedApps/hello.fba.cs", "FileBasedApps/getbosspad.cs")]
+        [Test]
+        static public void Run__FileBasedApp() {
+            RunWorksheet("public/doc/handbook/FileBasedApps/hello.fba.cs");
+        }
+
         /// <summary>
         /// Runs some worksheet contained in the BoSSS handbook.
         /// </summary>
         static public void RunWorksheet(string NotebookPartialPath) {
-            using(new NotebookRunner(NotebookPartialPath, DirectoryOffset, false)) { }
+            if(NotebookPartialPath.EndsWith(".fba.cs", StringComparison.OrdinalIgnoreCase))
+                FileBasedAppRunner.Run(NotebookPartialPath);
+            else
+                using(new NotebookRunner(NotebookPartialPath, DirectoryOffset, false)) { }
         }
 
     }
