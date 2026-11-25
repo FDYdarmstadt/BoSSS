@@ -7,6 +7,7 @@ using BoSSS.Solution.Statistic;
 using BoSSS.Solution.Utils;
 using ilPSP;
 using ilPSP.Utils;
+using MPI.Wrappers;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
@@ -19,7 +20,7 @@ namespace BoSSS.Application.XDGTest {
     /// (<see cref="DGFieldComparison"/>, <see cref="DGField_Norms"/>; project `.agent/kummer/spatial-convergence-refact`, Milestone 1).
     ///
     /// Setup: nested Cartesian meshes on $[-1,1]^2$, two species separated by the straight, tilted interface
-    /// $\varphi = x + 0.3 y - 0.2 = 0$ (species A: $\varphi &lt; 0$, $|A| = 2.4$, $|B| = 1.6$).
+    /// $\varphi = x + 0.3 y - 0.2 = 0$ (species A: $ \varphi < 0 $, $|A| = 2.4$, $|B| = 1.6$).
     /// Since the interface is exactly represented by a level-set of degree 1, all meshes share the same interface
     /// and the cut-cell quadrature is exact for polynomials; therefore, the embedded and the approximate comparison
     /// must evaluate the same integrals.
@@ -35,11 +36,43 @@ namespace BoSSS.Application.XDGTest {
         static double uB(double[] X) => X[0] * X[0] * X[1] + Math.Exp(0.5 * X[1]) + 2.0;
 
         /// <summary>
-        /// Cartesian mesh with <paramref name="res"/> x <paramref name="res"/> cells, level-set tracker (species A, B) and an XDG basis of degree <paramref name="p"/>.
+        /// MPI-parallel runs: the comparison of fields on different meshes requires that a fine cell and the coarse cell which contains it
+        /// are on the same MPI rank (otherwise, a <see cref="NotSupportedException"/> is thrown on all ranks).
+        /// Therefore, the cells are distributed by columns $[x_i, x_{i+1}]$ of a common (coarsest) mesh with nodes <paramref name="columnNodes"/>,
+        /// according to the $x$-coordinate of the cell center; this is consistent for all meshes which are nested in that mesh.
         /// </summary>
-        static XDGBasis CreateXDGSpace(int res, int p) {
+        static GridCommons DistributeByColumns(GridCommons grd, double[] columnNodes) {
+            int size = grd.Size;
+            if(size <= 1)
+                return grd;
+            int nCol = columnNodes.Length - 1;
+            int J = grd.NoOfUpdateCells;
+            int[] part = new int[J];
+            for(int j = 0; j < J; j++) {
+                var T = grd.Cells[j].TransformationParams;
+                int NN = T.GetLength(0);
+                double xc = 0;
+                for(int nn = 0; nn < NN; nn++)
+                    xc += T[nn, 0];
+                xc /= NN;
+                int iCol = 0;
+                while(iCol < nCol - 1 && xc >= columnNodes[iCol + 1])
+                    iCol++;
+                part[j] = (iCol * size) / nCol;
+            }
+            grd.RedistributeGrid(part);
+            return grd;
+        }
+
+        /// <summary>
+        /// Cartesian mesh with <paramref name="res"/> x <paramref name="res"/> cells, level-set tracker (species A, B) and an XDG basis of degree <paramref name="p"/>;
+        /// in MPI-parallel runs, the cells are distributed consistently with the coarsest mesh, which has <paramref name="resCoarsest"/> x <paramref name="resCoarsest"/> cells
+        /// (<see cref="DistributeByColumns"/>).
+        /// </summary>
+        static XDGBasis CreateXDGSpace(int res, int p, int resCoarsest) {
             var Nodes = GenericBlas.Linspace(-1, 1, res + 1);
             GridCommons grd = Grid2D.Cartesian2DGrid(Nodes, Nodes);
+            DistributeByColumns(grd, GenericBlas.Linspace(-1, 1, resCoarsest + 1));
             var gdat = grd.GridData;
             var phi = new LevelSet(new Basis(gdat, 1), "Phi");
             phi.ProjectField((Func<double[], double>)Phi);
@@ -68,7 +101,7 @@ namespace BoSSS.Application.XDGTest {
             string[] names = new[] { "uL2", "uL2noMean", "uH1" };
             var fields = new List<IEnumerable<DGField>>();
             foreach(int res in resS) {
-                var b = CreateXDGSpace(res, p);
+                var b = CreateXDGSpace(res, p, resS[0]);
                 fields.Add(names.Select(n => (DGField)ProjectTestField(b, n)).ToArray());
             }
 
@@ -110,8 +143,11 @@ namespace BoSSS.Application.XDGTest {
         /// </summary>
         [Test]
         public static void AreNestedTest() {
-            GridData Cart(double[] x, double[] y, CellType type = CellType.Square_Linear, Func<Vector, Vector> trafo = null) {
-                return Grid2D.Cartesian2DGrid(x, y, type: type, NonlinearGridTrafo: trafo).GridData;
+            var coarseNodes = GenericBlas.Linspace(-1, 1, 5);
+            // MPI-parallel runs: all meshes are distributed by the columns of the coarse mesh (`DistributeByColumns`)
+            GridData Cart(double[] x, double[] y, CellType type = CellType.Square_Linear, double[] columnNodes = null) {
+                var grd = Grid2D.Cartesian2DGrid(x, y, type: type);
+                return DistributeByColumns(grd, columnNodes ?? coarseNodes).GridData;
             }
             double[] Refine(double[] nodes) {
                 var r = new List<double>();
@@ -123,7 +159,6 @@ namespace BoSSS.Application.XDGTest {
                 return r.ToArray();
             }
 
-            var coarseNodes = GenericBlas.Linspace(-1, 1, 5);
             var coarse = Cart(coarseNodes, coarseNodes);
 
             // nested: uniform refinement (factor 2 and 4)
@@ -132,7 +167,7 @@ namespace BoSSS.Application.XDGTest {
 
             // nested: non-uniform coarse mesh, refined
             double[] nonUni = new[] { -1.0, -0.3, 0.2, 1.0 };
-            Assert.IsTrue(MeshNesting.AreNested(Cart(Refine(nonUni), Refine(nonUni)), Cart(nonUni, nonUni)), "non-uniform mesh, refined");
+            Assert.IsTrue(MeshNesting.AreNested(Cart(Refine(nonUni), Refine(nonUni), columnNodes: nonUni), Cart(nonUni, nonUni, columnNodes: nonUni)), "non-uniform mesh, refined");
 
             // identical meshes are nested
             Assert.IsTrue(MeshNesting.AreNested(Cart(coarseNodes, coarseNodes), coarse), "identical meshes");
@@ -152,7 +187,12 @@ namespace BoSSS.Application.XDGTest {
 
             // not nested: different domain
             var larger = GenericBlas.Linspace(-1, 1.5, 11);
-            Assert.IsFalse(MeshNesting.AreNested(Cart(larger, Refine(coarseNodes)), coarse), "larger domain");
+            // (fine cells outside of the coarse mesh: in an MPI-parallel run, this cannot be distinguished from a different distribution of the meshes,
+            // therefore, an exception is thrown on all ranks)
+            if(coarse.MpiSize > 1)
+                Assert.Throws<NotSupportedException>(() => MeshNesting.AreNested(Cart(larger, Refine(coarseNodes)), coarse), "larger domain, MPI-parallel");
+            else
+                Assert.IsFalse(MeshNesting.AreNested(Cart(larger, Refine(coarseNodes)), coarse), "larger domain");
             var smaller = GenericBlas.Linspace(-1, 0.5, 7);
             Assert.IsFalse(MeshNesting.AreNested(Cart(smaller, Refine(coarseNodes)), coarse), "smaller domain");
 
@@ -188,7 +228,23 @@ namespace BoSSS.Application.XDGTest {
                 }).ToArray());
             }
 
-            DGFieldComparison.ComputeErrors(fields, out var hS, out var dofS, out var errS, norms);
+            // MPI-parallel run: the meshes are not nested, so they cannot be distributed consistently across the MPI ranks;
+            // in this case, the comparison must fail with an exception on **all** ranks (not on some of them, which would cause a deadlock)
+            int mpiSize = ((GridData)fields[0].First().GridDat).MpiSize;
+            double[] hS = null;
+            Dictionary<string, long[]> dofS = null;
+            Dictionary<string, double[]> errS = null;
+            bool caught = false;
+            try {
+                DGFieldComparison.ComputeErrors(fields, out hS, out dofS, out errS, norms);
+            } catch(NotSupportedException e) when(mpiSize > 1) {
+                Console.WriteLine("MPI-parallel run, non-nested meshes: " + e.Message);
+                caught = true;
+            }
+            int noOfRanksCaught = (caught ? 1 : 0).MPISum();
+            Assert.IsTrue(noOfRanksCaught == 0 || noOfRanksCaught == mpiSize, $"exception thrown on {noOfRanksCaught} of {mpiSize} MPI ranks; must be thrown on all or on none");
+            if(caught)
+                return; // reference values are only checked if the comparison is possible
 
             // reference values, computed with commit 5287aeeb97 (before the refactoring)
             var reference = new Dictionary<string, double[]>() {
@@ -207,7 +263,10 @@ namespace BoSSS.Application.XDGTest {
                 for(int iLevel = 0; iLevel < hRef.Length; iLevel++) {
                     Assert.AreEqual(hRef[iLevel], hS[iLevel], 1.0e-14, "mesh size mismatch");
                     double eRef = reference[names[i]][iLevel];
-                    Assert.AreEqual(eRef, errS[names[i]][iLevel], 1.0e-12 * eRef, $"{names[i]}, level {iLevel}: error differs from reference");
+                    // L2noMean = sqrt(||d||^2 - mean^2 |Omega|) suffers from cancellation; the round-off of the (multithreaded, i.e. not deterministically ordered)
+                    // quadrature sums is of order 1e-16 * ||d||^2 in the squared value, therefore the tolerance is scaled by ||d||^2 / e (decided by the user, see FINDINGS F19)
+                    double tol = names[i] == "uL2noMean" ? 1.0e-12 * reference["uL2"][iLevel].Pow2() / eRef : 1.0e-12 * eRef;
+                    Assert.AreEqual(eRef, errS[names[i]][iLevel], tol, $"{names[i]}, level {iLevel}: error differs from reference");
                 }
             }
         }
@@ -221,8 +280,8 @@ namespace BoSSS.Application.XDGTest {
         public static void XDG_L2noMean_ConstantShift([Values(0, 1, 2)] int p) {
             const double c = 0.7;
 
-            var bC = CreateXDGSpace(5, p);
-            var bF = CreateXDGSpace(10, p);
+            var bC = CreateXDGSpace(5, p, 5);
+            var bF = CreateXDGSpace(10, p, 5);
             var gdC = (GridData)bC.GridDat;
             var gdF = (GridData)bF.GridDat;
             DGFieldComparisonEmbedded.ComputeFine2CoarseMap(gdF, gdC, out int[] Fine2Coarse);
