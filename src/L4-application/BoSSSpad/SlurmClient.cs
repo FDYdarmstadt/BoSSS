@@ -421,7 +421,7 @@ namespace BoSSS.Application.BoSSSpad {
                     using(var Reader = new StringReader(output)) {
 
                         string line = Reader.ReadLine();
-                        while(line != null && !line.Equals("state", StringComparison.InvariantCultureIgnoreCase))
+                        while(line != null && !line.Trim().Equals("state", StringComparison.InvariantCultureIgnoreCase))
                             line = Reader.ReadLine();
                         tr.Info("line is " + (line ?? "Null"));
 
@@ -430,7 +430,7 @@ namespace BoSSS.Application.BoSSSpad {
                         //    return (JobStatus.Unknown, null);
                         //}
 
-                        string jobstatus = Reader.ReadLine();
+                        string jobstatus = Reader.ReadLine()?.Trim();
                         tr.Info("jobstatus is `" + (jobstatus ?? "Null") + "`");
                         if(jobstatus == null) {
                             tr.Info("returning `FailedOrCanceled` state");

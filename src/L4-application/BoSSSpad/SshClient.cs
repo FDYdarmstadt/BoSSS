@@ -313,14 +313,32 @@ namespace BoSSS.Application.BoSSSpad {
         }
 
 
+        /// <summary>
+        /// Terminal escape sequences which the remote shell of the interactive (`ssh -t -t`) session may emit:
+        /// - OSC sequences `ESC ] ... (BEL | ESC \)`, e.g. the window title of the default Ubuntu prompt (`ESC ]0;...BEL`)
+        ///   or the systemd shell-context markers of Ubuntu 26.04 (`ESC ]3008;...ESC \`);
+        ///   the latter are glued to the first output line of every command,
+        ///   e.g., the `STATE` header of `squeue`, see <see cref="SlurmClient.EvaluateStatus"/>;
+        /// - CSI sequences `ESC [ (parameter bytes) (intermediate bytes) (final byte)`, e.g. colors (`ESC [01;32m`)
+        ///   or the bracketed-paste mode of bash (`ESC [?2004h`, `ESC [?2004l`);
+        /// - two-character sequences, e.g. keypad mode (`ESC =`, `ESC >`) or character set selection (`ESC ( B`).
+        /// </summary>
+        static readonly Regex s_TerminalEscapeSequences = new Regex(
+            @"\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B\[[0-?]*[ -/]*[@-~]|\x1B[()][0-9A-Za-z]|\x1B[=>78]",
+            RegexOptions.Compiled);
+
+        /// <summary>
+        /// Removes all terminal escape sequences (see <see cref="s_TerminalEscapeSequences"/>) from a line of output.
+        /// </summary>
+        internal static string StripTerminalEscapeSequences(string line) {
+            return s_TerminalEscapeSequences.Replace(line, "");
+        }
+
         void OnOutputDataReceived(object sender, DataReceivedEventArgs e) {
             if (e.Data == null) {
                 outputWaitHandle.Set();
             } else {
-                // in orderto remove escaped sequences regarding font color, etc., 
-                // which can be present in the output, we use the following regex:
-                // (from: https://social.msdn.microsoft.com/Forums/en-US/635f240a-e586-4a79-8350-b85111365366/how-can-i-strip-off-control-characters-from-a-string?forum=csharpgeneral)
-                string line = Regex.Replace(e.Data, @"\e\[(\d+;)*(\d+)?[ABCDHJKfmsu]", "");
+                string line = StripTerminalEscapeSequences(e.Data);
                 m_Logger.Info("SSH stdout:" + line);
                 append(line);
             }
@@ -329,10 +347,7 @@ namespace BoSSS.Application.BoSSSpad {
             if (e.Data == null) {
                 errorWaitHandle.Set();
             } else {
-                // in orderto remove escaped sequences regarding font color, etc., 
-                // which can be present in the output, we use the following regex:
-                // (from: https://social.msdn.microsoft.com/Forums/en-US/635f240a-e586-4a79-8350-b85111365366/how-can-i-strip-off-control-characters-from-a-string?forum=csharpgeneral)
-                string line = Regex.Replace(e.Data, @"\e\[(\d+;)*(\d+)?[ABCDHJKfmsu]", "");
+                string line = StripTerminalEscapeSequences(e.Data);
                 m_Logger.Info("SSH stdout:" + line);
                 append(line);
             }
