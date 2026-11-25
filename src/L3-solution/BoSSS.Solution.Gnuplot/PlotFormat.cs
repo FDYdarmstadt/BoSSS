@@ -17,6 +17,7 @@ limitations under the License.
 using BoSSS.Platform;
 using Newtonsoft.Json;
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.Serialization;
 
@@ -181,8 +182,10 @@ namespace BoSSS.Solution.Gnuplot {
         public void SetPointTypeFromIndex(int i) {
             if (i < 0)
                 throw new ArgumentOutOfRangeException();
+            
 
-            var values = Enum.GetValues(typeof(PointTypes)).Cast<PointTypes>().ToArray();
+            var values = Enum.GetValues(typeof(PointTypes)).Cast<PointTypes>().Where(pt => pt != PointTypes.Dot).ToArray(); // ommit "Dot", because it is invisible
+            Debug.Assert(values[0] == PointTypes.Dot);
             this.PointType = values[i % values.Length];
         }
 

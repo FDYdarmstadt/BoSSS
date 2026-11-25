@@ -586,7 +586,7 @@ namespace BoSSS.Solution.Statistic {
                 int deg = A.Basis.Degree;
 
                 // same quadrature order as `XDGField.L2NormSpecies`, for consistency
-                var AvailOrders = trk.GetCachedOrders().Where(order => order >= 2 * deg);
+                var AvailOrders = trk.GetCachedOrders().Where(order => order >= Math.Max(2 * deg, 1));
                 int order = AvailOrders.Any() ? AvailOrders.Min() : 2 * deg;
 
                 var SpcIds = trk.SpeciesIdS.ToArray();

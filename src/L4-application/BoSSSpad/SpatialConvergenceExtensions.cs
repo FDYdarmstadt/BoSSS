@@ -9,6 +9,7 @@ using ilPSP;
 using ilPSP.Tracing;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 
 namespace BoSSS.Foundation.IO {
@@ -268,6 +269,7 @@ namespace BoSSS.Foundation.IO {
                     g.Format.SetPointTypeFromIndex(styleIndex);
                     g.Format.Style = Styles.LinesPoints;
                     g.Format.LineWidth = 2;
+                    g.Format.PointSize = 1.4;
                 }
 
                 Plot2Ddata[,] ret;
