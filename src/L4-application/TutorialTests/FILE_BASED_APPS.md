@@ -29,20 +29,19 @@ relative `#:project` from an FBA elsewhere.
 
 `AllUpTest.RunWorksheet` dispatches `.fba.cs` files to `FileBasedAppRunner`;
 existing Jupyter and worksheet tests continue through `NotebookRunner`. Register
-each tutorial as an NUnit test and list its source and `getbosspad.cs` with
-`NUnitFileToCopyHack`. The runner stages both files; tutorials needing additional
-inputs must add explicit staging support before they can use this runner.
+each tutorial as an NUnit test and list its source with `NUnitFileToCopyHack`.
+The runner stages the FBA and generates its own `getbosspad.cs` in the report
+directory; tutorials needing additional inputs must add explicit staging support.
 
-The smoke test uses the relative `#:project` reference in its `getbosspad.cs`,
-so it needs the BoSSS source checkout and no experimental BoSSS NuGet package.
+The runner generates a relative `#:project` reference to the checkout's
+BoSSSpad project, so the smoke test needs the BoSSS source checkout and no
+experimental BoSSS NuGet package. It does not read the tutorial's header.
 It also needs .NET SDK 10.0.300 or newer, a compatible native installation and
 gnuplot on PATH. Third-party NuGet dependencies must still be available to restore.
 Build the solution in the same Debug or Release configuration first: the FBA
 uses that configuration and does not rebuild the referenced projects while
 PublicTestRunner is running.
-For precompiled use, switch the header to its commented package directive and
-configure a normal NuGet source. A deployed test job without the project source
-cannot use the local-project mode.
+A deployed test job without the project source cannot use this runner.
 
 Run a single test from PublicTestRunner's build directory, for example:
 
@@ -50,8 +49,16 @@ Run a single test from PublicTestRunner's build directory, for example:
 dotnet PublicTestRunner.dll nunit3 TutorialTests --test=BoSSS.Application.TutorialTests.AllUpTest.Run__FileBasedApp --result=result.xml
 ```
 
-Each run retains its staged source and HTML in `fba-reports/<unique-id>/` under
-the runner's working directory, even on failure. Archive
-`public/src/L4-application/PublicTestRunner/bin/Release/net10.0/fba-reports/**/*.html`
-in Jenkins. The process times out after ten minutes. A full tutorial run still
+All runs share `fba-reports/` under the runner's working directory. Each app's
+staged source and HTML remain there, together with one `getbosspad.cs`. The
+runner creates its header only if it is absent and verifies any existing header
+matches the generated configuration. Remove the staged header if it comes from
+an older, incompatible runner configuration. Runs using that directory
+are serialized to prevent simultaneous writes to shared source and report files.
+Re-running an app replaces its staged source and report;
+tutorials must have different filenames to avoid overwriting one another. Archive
+`public/src/L4-application/PublicTestRunner/bin/Release/net10.0/fba-reports/*.html`
+in Jenkins. Separate PublicTestRunner processes should still use separate
+workspaces: they can conflict over other runner files before reaching the FBA
+workspace lock. The process times out after ten minutes. A full tutorial run still
 needs the existing Jupyter prerequisites for tests that have not been migrated.

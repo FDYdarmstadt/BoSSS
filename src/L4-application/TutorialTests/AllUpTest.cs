@@ -151,7 +151,7 @@ namespace BoSSS.Application.TutorialTests {
         }
 
         /// <summary>Runs a file-based app through the tutorial test runner.</summary>
-        [NUnitFileToCopyHack("FileBasedApps/hello.fba.cs", "FileBasedApps/getbosspad.cs")]
+        [NUnitFileToCopyHack("FileBasedApps/hello.fba.cs")]
         [Test]
         static public void Run__FileBasedApp() {
             RunWorksheet("public/doc/handbook/FileBasedApps/hello.fba.cs");
