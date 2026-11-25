@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
 using NUnit.Framework;
 
 namespace BoSSS.Application.TutorialTests {
@@ -13,38 +14,38 @@ namespace BoSSS.Application.TutorialTests {
         /// <summary>Runs a file-based tutorial and fails the test if it fails or produces no report.</summary>
         public static void Run(string relativePath) {
             string source = FindSource(relativePath);
-            string runDirectory = Path.Combine(Directory.GetCurrentDirectory(), "fba-reports",
-                Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(source)) + "-" + Guid.NewGuid().ToString("N"));
+            string runDirectory = Path.Combine(Directory.GetCurrentDirectory(), "fba-reports");
             Directory.CreateDirectory(runDirectory);
+            // All tests share one header and report directory, including tests in
+            // separate runner processes. Keep staging and execution together.
+            using var workspaceLock = LockWorkspace(runDirectory);
             string stagedSource = Path.Combine(runDirectory, Path.GetFileName(source));
             string text = File.ReadAllText(source);
             var include = new Regex(@"(?m)^[ \t]*#:include[ \t]+([^\r\n]+getbosspad\.cs)[ \t]*\r?$", RegexOptions.IgnoreCase);
             var matchInclude = include.Match(text);
             if(!matchInclude.Success)
                 throw new InvalidOperationException("The FBA must include getbosspad.cs.");
-            string headerPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source), matchInclude.Groups[1].Value.Trim()));
-            if(!File.Exists(headerPath)) {
-                string deployedHeader = Path.Combine(Directory.GetCurrentDirectory(), "getbosspad.cs");
-                if(!File.Exists(deployedHeader)) throw new FileNotFoundException("Cannot find the FBA's shared header.", headerPath);
-                headerPath = deployedHeader;
-            }
-            string header = File.ReadAllText(headerPath);
             text = include.Replace(text, "#:include ./getbosspad.cs", 1);
-            var project = new Regex(@"(?m)^(#:project\s+)([^\r\n]+)$", RegexOptions.IgnoreCase);
-            if(project.IsMatch(header)) {
-                header = project.Replace(header, match => {
-                    string target = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(headerPath), match.Groups[2].Value.Trim()));
-                    if(!File.Exists(target))
-                        throw new FileNotFoundException("The FBA's project reference requires a BoSSS source checkout.", target);
-                    string relative = Path.GetRelativePath(runDirectory, target);
-                    if(Path.IsPathRooted(relative))
-                        throw new InvalidOperationException("The staged FBA and BoSSSpad project must be on the same drive for a relative reference.");
-                    return match.Groups[1].Value + relative.Replace('\\', '/');
-                });
-            }
+            string relativeProject = Path.GetRelativePath(runDirectory, FindBoSSSpadProject(source));
+            if(Path.IsPathRooted(relativeProject))
+                throw new InvalidOperationException("The staged FBA and BoSSSpad project must be on the same drive for a relative reference.");
+            string header = "#:property TargetFramework=net10.0\n" +
+                "#:property PublishAot=false\n" +
+                "#:property UseAppHost=false\n" +
+                "#:project " + relativeProject.Replace('\\', '/') + "\n\n" +
+                "// For precompiled packages, replace the project directive above with:\n" +
+                "// #:package Paul.BoSSSpad.Internal@*-*\n\n" +
+                "global using BoSSS.Application.BoSSSpad;\n" +
+                "global using static BoSSS.Application.BoSSSpad.BoSSSshell;\n";
 
+            string stagedHeader = Path.Combine(runDirectory, "getbosspad.cs");
+            if(File.Exists(stagedHeader)) {
+                if(!string.Equals(NormalizeLineEndings(File.ReadAllText(stagedHeader)), NormalizeLineEndings(header), StringComparison.Ordinal))
+                    throw new InvalidOperationException("The existing fba-reports/getbosspad.cs differs from the test runner's generated header. Remove the old staged header before rerunning.");
+            } else {
+                File.WriteAllText(stagedHeader, header);
+            }
             File.WriteAllText(stagedSource, text);
-            File.WriteAllText(Path.Combine(runDirectory, "getbosspad.cs"), header);
 
             var start = new ProcessStartInfo("dotnet") {
                 WorkingDirectory = runDirectory,
@@ -66,6 +67,7 @@ namespace BoSSS.Application.TutorialTests {
             start.ArgumentList.Add("-p:BuildProjectReferences=false");
             string report = Path.ChangeExtension(stagedSource, ".html");
             Console.WriteLine("FBA report: " + report);
+            if(File.Exists(report)) File.Delete(report);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start dotnet.");
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
@@ -79,6 +81,32 @@ namespace BoSSS.Application.TutorialTests {
             Assert.IsTrue(completed, "FBA timed out after " + Timeout + ". Report directory: " + runDirectory);
             Assert.AreEqual(0, process.ExitCode, "FBA failed. Report directory: " + runDirectory);
             Assert.IsTrue(File.Exists(report) && new FileInfo(report).Length > 0, "FBA HTML report missing or empty: " + report);
+        }
+
+        static string NormalizeLineEndings(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
+
+        static string FindBoSSSpadProject(string source) {
+            foreach(string start in new[] { Directory.GetCurrentDirectory(), Path.GetDirectoryName(source) }) {
+                for(var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent) {
+                    foreach(string prefix in new[] { "public/src/L4-application", "src/L4-application", "" }) {
+                        string candidate = Path.Combine(dir.FullName, prefix, "BoSSSpad", "BoSSSpad.csproj");
+                        if(File.Exists(candidate)) return Path.GetFullPath(candidate);
+                    }
+                }
+            }
+            throw new FileNotFoundException("The FBA test runner requires a BoSSS source checkout containing BoSSSpad.csproj.");
+        }
+
+        static FileStream LockWorkspace(string directory) {
+            string path = Path.Combine(directory, ".fba-run.lock");
+            var wait = Stopwatch.StartNew();
+            while(true) {
+                try {
+                    return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                } catch(IOException) when(wait.Elapsed < Timeout) {
+                    Thread.Sleep(250);
+                }
+            }
         }
 
         static string FindSource(string relativePath) {
