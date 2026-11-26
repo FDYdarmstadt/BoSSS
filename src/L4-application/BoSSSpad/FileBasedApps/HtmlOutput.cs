@@ -2,6 +2,8 @@
 
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
+using Microsoft.AspNetCore.Html;
 using System.IO;
 using System.Net;
 using System.Security.Cryptography;
@@ -61,7 +63,7 @@ namespace BoSSS.Application.FileBasedApps {
             get { lock (Sync) return current != null; }
         }
 
-        internal static void Start(string path, bool captureConsole = true, string? sourcePath = null, int sourceLine = 0) {
+        internal static void Start(string path, bool captureConsole = true, string? sourcePath = null, int sourceLine = 0, string? startupMessage = null) {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
             string fullPath = Path.GetFullPath(path);
             // Validate and read source before rotating an existing report.
@@ -75,6 +77,8 @@ namespace BoSSS.Application.FileBasedApps {
                 try {
                     Close();
                     current = next;
+                    if (startupMessage != null)
+                        Console.WriteLine(startupMessage);
                     if (!captureConsole)
                         return;
                     previousOut = Console.Out;
@@ -110,14 +114,6 @@ namespace BoSSS.Application.FileBasedApps {
         internal static void WriteText(string text, bool error) {
             lock (Sync) current?.EmitConsole("<span class=\"console " + (error ? "stderr" : "stdout") + "\">" +
                 WebUtility.HtmlEncode(text) + "</span>");
-        }
-
-        internal static void WriteStartupNotice(string text) {
-            lock (Sync) {
-                previousOut?.WriteLine(text);
-                current?.Emit("<div class=\"startup-notice console\">" +
-                    WebUtility.HtmlEncode(text + Environment.NewLine) + "</div>");
-            }
         }
 
         internal static string RenderMarkdown(string markdown) {
@@ -171,6 +167,20 @@ namespace BoSSS.Application.FileBasedApps {
 
         internal static void WriteDisplay(string html) {
             lock (Sync) current?.Emit("<section class=\"display\">" + html + "</section>");
+        }
+
+        internal static void WriteHtmlValue(HtmlString value, bool fromPlotNow = false) {
+            string html = value.Value ?? "";
+            lock (Sync) {
+                if (current == null) return;
+                if (fromPlotNow) current.RememberPlot(value);
+                else if (current.ConsumePlot(value)) return;
+                if (html.TrimStart().StartsWith("<svg", StringComparison.OrdinalIgnoreCase) ||
+                    (html.TrimStart().StartsWith("<?xml", StringComparison.OrdinalIgnoreCase) && html.IndexOf("<svg", StringComparison.OrdinalIgnoreCase) >= 0))
+                    WriteSvg(html);
+                else
+                    current.Emit("<section class=\"display\">" + html + "</section>");
+            }
         }
 
         internal static void WriteSvg(string svg) {
@@ -229,10 +239,13 @@ namespace BoSSS.Application.FileBasedApps {
             long contentEnd;
             bool created, disposed, consoleOpen;
             readonly SourceCells? cells;
+            readonly HashSet<HtmlString> pendingPlots = new HashSet<HtmlString>(ReferenceEqualityComparer.Instance);
+            internal void RememberPlot(HtmlString value) => pendingPlots.Add(value);
+            internal bool ConsumePlot(HtmlString value) => pendingPlots.Remove(value);
             readonly DateTimeOffset startedAt = DateTimeOffset.UtcNow;
             readonly Stopwatch elapsed = Stopwatch.StartNew();
             readonly string scriptNonce;
-            static readonly byte[] Footer = Encoding.UTF8.GetBytes("</main></body></html>\n");
+            static readonly byte[] Footer = Encoding.UTF8.GetBytes("</details></div></main></body></html>\n");
             static readonly string Logo = LoadLogo();
             internal string Path { get; }
 
@@ -268,7 +281,6 @@ namespace BoSSS.Application.FileBasedApps {
                         ".report-header{display:flex;align-items:center;gap:16px;padding:0 0 20px;margin-bottom:20px;border-bottom:1px solid #dce6eb}.report-logo{width:68px;flex:none}.report-logo svg{display:block;width:100%;height:auto}.report-header small{display:block;color:#56717e;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.report-header strong{display:block;color:#163a52;font-size:19px;line-height:1.3;overflow-wrap:anywhere}" +
                         "h1,h2,h3{line-height:1.25;color:#163a52}h1{font-size:1.6em}h2{margin-top:1.5em;font-size:1.25em}" +
                         ".console-output{max-height:15em;overflow-y:auto;overflow-x:hidden;margin:10px 0;padding:12px 14px;border-left:3px solid #9fb7c3;border-radius:4px;background:#f3f6f8;color:#334b58;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 Consolas,monospace}.console{white-space:pre-wrap;overflow-wrap:anywhere}" +
-                        ".startup-notice{display:block}" +
                         ".stderr{color:#a32020}.plot{margin:24px 0}.plot svg{max-width:100%;height:auto}" +
                         ".plot-download{display:inline-block;margin-top:8px;font-size:14px;color:#245a83}" +
                         ".unhandled-error{border-left:4px solid #a32020;padding:8px 16px;background:#fff2f2;color:#761919}" +
@@ -285,11 +297,20 @@ namespace BoSSS.Application.FileBasedApps {
                         "#view-full:focus-visible~.view-controls label[for=view-full],#view-cells:focus-visible~.view-controls label[for=view-cells],#view-clean:focus-visible~.view-controls label[for=view-clean]{outline:2px solid #163a52}" +
                         "#view-full:checked~.view-controls label[for=view-full],#view-cells:checked~.view-controls label[for=view-cells],#view-clean:checked~.view-controls label[for=view-clean]{background:#163a52;color:white}" +
                         ".full-source,.cell-code-full,.cell-code-clean{display:none}" +
-                        "#view-full:checked~.full-source,#view-cells:checked~.source-cell .cell-code-full,#view-clean:checked~.source-cell .cell-code-clean{display:block}" +
-                        "#view-full:checked~.source-cell .source-code{display:none}" +
-                        "#view-clean:checked~.source-cell .source-code.clean-empty{display:none}" +
-                        "#view-clean:checked~.source-cell .startup-notice{display:none}" +
+                        "#view-full:checked~.full-source,#view-cells:checked~.report-output .cell-code-full,#view-clean:checked~.report-output .cell-code-clean{display:block}" +
+                        "#view-full:checked~.report-output .source-code,#view-full:checked~.report-output .relocated-definition,#view-full:checked~.report-output .source-cell.output-empty{display:none}" +
+                        ".output-heading{display:none}#view-full:checked~.report-output .output-heading{display:list-item;cursor:pointer}" +
+                        "#view-clean:checked~.report-output .source-code.clean-empty{display:none}" +
                         "pre{overflow:auto;background:#f4f6f8;padding:16px}code{font-family:Consolas,monospace}" +
+                        ".definitions-notice{margin:0 0 16px;color:#56717e;font-size:12px}" +
+                        ".relocated-definition{margin:8px 0;padding:12px 16px;border-left:4px solid #9fb7c3;background:#f3f6f8}.relocated-definition summary{cursor:pointer;color:#31546e;font-weight:600}.relocated-definition pre{margin:8px 0 0}.relocated-note{margin:6px 0;color:#56717e;font-size:12px}.relocated-note a{color:inherit}" +
+                        ".additional-definitions{margin:24px 0 0;padding:20px;background:white;border:1px solid #dce6eb;border-radius:8px}.additional-definitions summary{cursor:pointer;color:#31546e;font-weight:600}.additional-definitions pre{margin-bottom:0}" +
+                        "#view-full:checked~.report-output .additional-definitions{display:none}" +
+                        "main:has(#view-full:checked){max-width:1500px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px 0;background:transparent;border-color:transparent}" +
+                        "main:has(#view-full:checked)>.report-header,main:has(#view-full:checked)>.view-controls,main:has(#view-full:checked)>.definitions-notice{grid-column:1/-1}" +
+                        "#view-full:checked~.full-source,#view-full:checked~.report-output{min-width:0;background:white;border:1px solid #e0e8ec;border-radius:10px;padding:20px}" +
+                        "#view-full:checked~.full-source,#view-full:checked~.report-output{grid-column:1}" +
+                        "@media(max-width:900px){main:has(#view-full:checked){grid-template-columns:minmax(0,1fr)}}" +
                         "@media(max-width:700px){main{margin:0;padding:20px;border:0;border-radius:0}.report-logo{width:52px}}" +
                         "</style></head><body><main><header class=\"report-header\"><span class=\"report-logo\" role=\"img\" aria-label=\"BoSSS logo\">" +
                         Logo + "</span><div><small>BoSSSpad report</small><strong>" + title + "</strong></div></header>");
@@ -304,19 +325,22 @@ namespace BoSSS.Application.FileBasedApps {
                     "<script nonce=\"" + scriptNonce + "\">(function(){var start=" + startedAt.ToUnixTimeMilliseconds() +
                     ";var time=document.getElementById('execution-time');function update(){time.textContent=Math.max(0,(Date.now()-start)/1000).toFixed(1)+' s'}" +
                     "update();window.bosssExecutionTimer=setInterval(update,100)})();</script>" +
+                    (cells.HasDefinitionsAfterEnd ? "<p class=\"definitions-notice\">Classes and other definitions follow End() at the bottom of the source.</p>" : "") +
                     "<section class=\"full-source\"><details open><summary>Complete C# source</summary><pre><code>" +
                     cells.FullSource + "</code></pre></details></section>");
+                Append("<div class=\"report-output\"><details open><summary class=\"output-heading\">Output</summary>");
             }
 
             internal void Emit(string html) {
                 consoleOpen = false;
                 if (cells == null) Append(html);
-                else cells.Add(html);
+                else { cells.Add(html); RefreshPreview(); }
             }
 
             internal void EmitConsole(string html) {
                 if (cells != null) {
                     cells.AddConsole(html);
+                    RefreshPreview();
                     return;
                 }
                 byte[] closeConsole = Encoding.UTF8.GetBytes("</div>");
@@ -355,6 +379,18 @@ namespace BoSSS.Application.FileBasedApps {
                 if (cells == null) return;
                 string cell = cells.BreakAfterMarkdown(sourcePath, sourceLine);
                 if (cell.Length > 0) Append(cell);
+            }
+
+            // Keep a complete report on disk while a long-running cell is active.
+            // contentEnd remains at the committed boundary, so Append replaces this preview.
+            void RefreshPreview() {
+                if (cells == null) return;
+                using var stream = new FileStream(Path, FileMode.Open, FileAccess.Write, FileShare.Read);
+                stream.Position = contentEnd;
+                stream.Write(Encoding.UTF8.GetBytes(cells.CurrentOutputPreview));
+                stream.Write(Footer);
+                stream.SetLength(stream.Position);
+                stream.Flush();
             }
 
             internal void Append(string html) {

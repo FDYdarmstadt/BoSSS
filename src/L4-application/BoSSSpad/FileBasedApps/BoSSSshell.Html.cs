@@ -38,8 +38,8 @@ namespace BoSSS.Application.BoSSSpad {
                 csMPI.Raw.Comm_Rank(csMPI.Raw._COMM.WORLD, out int rank);
                 if (rank == 0) {
                     HtmlOutput.Start(path, captureConsole: true,
-                        sourcePath: sourcePath, sourceLine: sourceLine);
-                    HtmlOutput.WriteStartupNotice("BoSSSpad FBA is writing to " + path);
+                        sourcePath: sourcePath, sourceLine: sourceLine,
+                        startupMessage: "BoSSSpad FBA is writing to " + path);
                 }
                 fileBasedAppActive = true;
             }
@@ -81,11 +81,21 @@ namespace BoSSS.Application.BoSSSpad {
         }
 
         /// <summary>
-        /// Displays a value as escaped HTML, and appends it to the optional report.
+        /// Displays a value and appends it to the optional report. HTML values are rendered as markup.
         /// Tables show at most 100 rows. Use the return value as the final expression
         /// in a notebook cell for inline display.
         /// </summary>
         public static HtmlString Display(object value) {
+            if (value is HtmlString htmlValue) {
+                HtmlOutput.WriteHtmlValue(htmlValue);
+                return htmlValue;
+            }
+            if (value is string text && text.TrimStart() is string candidate && candidate.Length > 1 &&
+                candidate[0] == '<' && (char.IsLetter(candidate[1]) || candidate[1] == '!' || candidate[1] == '?')) {
+                var markup = new HtmlString(text);
+                HtmlOutput.WriteHtmlValue(markup);
+                return markup;
+            }
             string html = DisplayRenderer.Render(value);
             HtmlOutput.WriteDisplay(html);
             return new HtmlString(html);
