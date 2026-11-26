@@ -676,7 +676,7 @@ namespace BoSSS.Application.XNSEC {
             return C;
         }
 
-
+        /*
         private static (string Name, double slope, double Intercept)[] XNSECSolverConvergenceTest(IXNSETest Tst, XNSEC_Control[] CS, bool useExactSolution, (string Name, double Slope, double intercept, double interceptTol)[] RegResults) {
             int D = Tst.SpatialDimension;
             int NoOfMeshes = CS.Length;
@@ -780,6 +780,7 @@ namespace BoSSS.Application.XNSEC {
 
 
         }
+        */
 
         private static XNSEC_Control TstObj2CtrlObj(IXNSECTest_Heat tst, int FlowSolverDegree, double AgglomerationTreshold, ViscosityMode vmode,
         CutCellQuadratureMethod CutCellQuadratureType,

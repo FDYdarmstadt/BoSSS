@@ -2842,6 +2842,17 @@ namespace ApplicationWithIDT {
 
 
         /// <summary>
+        /// Hook for solver-specific constraints on the level-set optimization parameters:
+        /// called by <see cref="AccumulateInitialStep"/> after a trial step has been added to the
+        /// parameters of the level-set optimizers (<see cref="LevelSetOptAggregator"/>);
+        /// if false is returned, the step is shortened (and, therefore, also all steps tried by the subsequent globalization).
+        /// The default implementation accepts every step.
+        /// </summary>
+        protected virtual bool IsAdmissibleLevelSetTrialStep() {
+            return true;
+        }
+
+        /// <summary>
         /// The first step computed can be very bad and cause LevelSetCFL or the operator to crash.
         /// This method iteratively downscales the step ($s_k,\tau * s_k,\tau^2 * s_k,$) until it doesn't cause any of these problems
         /// </summary>
@@ -2899,7 +2910,16 @@ namespace ApplicationWithIDT {
                 for(int i = 0; i < LevelSetOptAggregator.GetTotalDOFCount(); i++) {
                     LevelSetOptAggregator.AccumulateToParameterAt(i, m_alpha * step_t[i + length_r]);
                 }
-                //project onto LevelSet object 
+                // solver-specific constraints on the level-set parameters
+                if(!IsAdmissibleLevelSetTrialStep()) {
+                    Console.WriteLine($"alpha {m_alpha}: inadmissible level-set parameters, shortening step");
+                    success = false; //continue the loop
+                    m_alpha *= tau;
+                    resetStepAgglomerated();
+                    continue;
+                }
+
+                //project onto LevelSet object
                 LevelSetOptAggregator.ProjectAllOptimizerOntoLevelSets(levelSetCopies);
 
 

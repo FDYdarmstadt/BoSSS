@@ -349,9 +349,22 @@ namespace BoSSS.Application.SipPoisson.Tests {
 
         /// <summary>
         /// Convergence against exact solution on a 2D half circular OGrid.
+        /// Only run in RELEASE mode (about 7 minutes per case in DEBUG, about 30 seconds in RELEASE).
         /// </summary>
+#if RELEASE
         [Test()]
-        public static double[] TestOperatorConvergenceCustom([Values(2, 3)] int dgDeg, int setup = 6) {
+#endif
+        [NUnitFileToCopyHack("Tests/boundarycond.txt")]
+        public static void TestOperatorConvergenceCustom([Values(2, 3)] int dgDeg, [Values(6)] int setup = 6) {
+            OperatorConvergenceCustom(dgDeg, setup);
+        }
+
+        /// <summary>
+        /// Implementation of <see cref="TestOperatorConvergenceCustom"/>; 
+        /// separate method since NUnit test methods must not return a value, but e.g. the 
+        /// worksheet 'TemperatureBoundaryCondition' needs the convergence slopes.
+        /// </summary>
+        public static double[] OperatorConvergenceCustom(int dgDeg, int setup = 6) {
 
             var Controls = new List<SipControl>();
             {

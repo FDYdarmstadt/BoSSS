@@ -1317,9 +1317,11 @@ namespace BoSSS.Foundation.IO {
         /// <paramref name="session"/>
         /// </returns>
         public static TimeSpan GetApproximateRunTime(this ISessionInfo session, int firstIndex = -1, int lastIndex = -1) {
-            var orderedTimesteps = session.Timesteps.WithoutSubSteps().OrderBy(t => t.TimeStepNumber);
-            ITimestepInfo first = (firstIndex == -1) ? orderedTimesteps.First() : orderedTimesteps.Pick(firstIndex);
-            ITimestepInfo last = (lastIndex == -1) ? orderedTimesteps.Last() : orderedTimesteps.Pick(lastIndex);
+            var orderedTimesteps = session.Timesteps.OrderBy(t => t.TimeStepNumber);
+            if(!orderedTimesteps.Any())
+                return TimeSpan.Zero;
+            ITimestepInfo first = (firstIndex <= -1) ? orderedTimesteps.First() : orderedTimesteps.FirstOrDefault(tsi => tsi.TimeStepNumber.MajorNumber >= firstIndex);
+            ITimestepInfo last = (lastIndex <= -1) ? orderedTimesteps.Last() : orderedTimesteps.LastOrDefault(tsi => tsi.TimeStepNumber.MajorNumber <= lastIndex);
             return last.CreationTime - first.CreationTime;
         }
 
