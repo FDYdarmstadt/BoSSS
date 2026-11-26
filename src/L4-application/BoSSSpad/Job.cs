@@ -363,6 +363,16 @@ namespace BoSSS.Application.BoSSSpad {
         IDatabaseInfo m_ControlStatementDatabase = null;
         bool? m_ControlStatementSaveToDb = null;
 
+        const string ControlStatementDeploymentFile = "control-statement.json";
+
+        // Statement jobs have no control.obj/control.cs. Persist their identity without
+        // evaluating user code, so even jobs which have not started can be rediscovered.
+        class ControlStatementDeploymentInfo {
+            public string ProjectName;
+            public string JobName;
+            public string Statement;
+        }
+
         int m_ctrl_index;
         string ControlName = null;
 
@@ -1197,7 +1207,7 @@ namespace BoSSS.Application.BoSSSpad {
                     throw new IOException($"Deployment base directory for {AssignedBatchProc.ToString()} must be rooted/absolute, but '{AssignedBatchProc.DeploymentBaseDirectory}' is not.");
 
                 var jobControl = this.GetControl();
-                if(jobControl == null)
+                if(jobControl == null && m_ControlStatement == null)
                     return new DirectoryInfo[0];
 
                 bool DirMatch(DirectoryInfo dir1, DirectoryInfo dir2) {
@@ -1242,13 +1252,27 @@ namespace BoSSS.Application.BoSSSpad {
                 // =======================
                 var filtDirs = new List<DirectoryInfo>();
                 using(new BlockTrace("DIRECTORY_FILTERING", tr)) {
-                    var mybind = new KnownTypesBinder(this);
+                    var mybind = jobControl != null ? new KnownTypesBinder(this) : null;
 
 
                     foreach(DirectoryInfo dir in AllDirs) {
                         if(!DirIsKnown(dir)) {
 
                             try {
+                                if(jobControl == null) {
+                                    string statementFile = Path.Combine(dir.FullName, ControlStatementDeploymentFile);
+                                    if(File.Exists(statementFile)) {
+                                        var info = Newtonsoft.Json.JsonConvert.DeserializeObject<ControlStatementDeploymentInfo>(File.ReadAllText(statementFile));
+                                        if(info != null
+                                            && info.ProjectName == BoSSSshell.WorkflowMgm.CurrentProject
+                                            && info.JobName == this.Name
+                                            && info.Statement == m_ControlStatement) {
+                                            filtDirs.Add(dir);
+                                        }
+                                    }
+                                    continue;
+                                }
+
                                 string ControlObj = Path.Combine(dir.FullName, "control.obj");
                                 if(File.Exists(ControlObj)) {
                                     var ctrl = BoSSS.Solution.Control.AppControl.Deserialize(File.ReadAllText(ControlObj), mybind);
@@ -2276,6 +2300,17 @@ namespace BoSSS.Application.BoSSSpad {
                         MetaJobMgrIO.WriteFileWR(fTarget, Content);
                         Console.WriteLine("   written file: " + t.Item2);
                     }
+                }
+
+                // Persist identity before submission; pending statement jobs have no session yet.
+                if(m_ControlStatement != null && GetControl() == null) {
+                    var info = new ControlStatementDeploymentInfo {
+                        ProjectName = BoSSSshell.WorkflowMgm.CurrentProject,
+                        JobName = this.Name,
+                        Statement = m_ControlStatement
+                    };
+                    string text = Newtonsoft.Json.JsonConvert.SerializeObject(info);
+                    MetaJobMgrIO.WriteFileWR(Path.Combine(DeployDir, ControlStatementDeploymentFile), Encoding.UTF8.GetBytes(text));
                 }
 
                 // deploy runtime

@@ -27,6 +27,7 @@ using ilPSP;
 using ilPSP.Utils;
 using BoSSS.Foundation.Grid.Classic;
 using ilPSP.Tracing;
+using MPI.Wrappers;
 using BoSSS.Solution.Tecplot;
 using System.Reflection;
 using System.Diagnostics;
@@ -45,7 +46,7 @@ namespace BoSSS.Solution.Statistic {
                     return ((DGField f) => f.H1Norm());
 
                 case NormType.L2_embedded:
-                    return ((DGField f) => f.L2Norm());
+                    return ((DGField f) => (f is XDGField xf) ? xf.L2NormAllSpecies() : f.L2Norm());
 
                 case NormType.L2noMean_embedded:
                     return ((DGField f) => f.L2Norm_IgnoreMean());
@@ -735,8 +736,15 @@ namespace BoSSS.Solution.Statistic {
             int NoOfUnassigned;
             cl.LocalizePointsWithinGrid(Centas.ResizeShallow(Jf,D), Fine2CoarseMap, out NoOfUnassigned);
 
-            if (NoOfUnassigned > 0)
-                throw new ApplicationException("fucking scheisse.");
+            // collective check: an exception on only some of the MPI ranks would deadlock the others
+            int TotNoOfUnassigned = NoOfUnassigned.MPISum();
+            if(TotNoOfUnassigned > 0) {
+                if(ctxFine.MpiSize > 1)
+                    throw new NotSupportedException($"{TotNoOfUnassigned} cell centers of the fine mesh could not be located on the local part of the coarse mesh; "
+                        + "either the meshes are not nested, or they are distributed differently across the MPI ranks (the latter is not supported for the comparison of fields on different meshes).");
+                else
+                    throw new ArgumentException($"{TotNoOfUnassigned} cell centers of the fine mesh could not be located in the coarse mesh; the meshes are not nested.");
+            }
         }
 
 

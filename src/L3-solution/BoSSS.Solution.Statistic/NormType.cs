@@ -57,6 +57,67 @@ namespace BoSSS.Solution.Statistic {
         /// 
         /// Norm computed by <see cref="DGFieldComparisonNonEmb.ComputeErrors_H1(IList{IEnumerable{Foundation.DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]})"/>
         /// </summary>
-        H1_approximate
+        H1_approximate,
+
+        /// <summary>
+        /// L2 norm, method automatic: <see cref="L2_embedded"/> if the meshes are nested and not curved
+        /// (<see cref="MeshNesting.AreNested"/>), else <see cref="L2_approximate"/>.
+        /// On nested, non-curved meshes, both methods evaluate the same integral, the embedded one is cheaper (and exact);
+        /// "automatic" is therefore a performance/robustness choice, not a choice of a different quantity.
+        /// </summary>
+        L2,
+
+        /// <summary>
+        /// L2 norm without the mean value (for XDG fields: one mean over all species), method automatic,
+        /// see <see cref="L2"/>, <see cref="L2noMean_embedded"/>, <see cref="L2noMean_approximate"/>.
+        /// </summary>
+        L2noMean,
+
+        /// <summary>
+        /// H1 norm (L2 norm plus L2 norm of the broken gradient), method automatic,
+        /// see <see cref="L2"/>, <see cref="H1_embedded"/>, <see cref="H1_approximate"/>.
+        /// </summary>
+        H1
+    }
+
+    /// <summary>
+    /// Utilities for <see cref="NormType"/>: a <see cref="NormType"/> combines a norm (L2, L2 without mean, H1)
+    /// and a method (embedded, approximate, or automatic).
+    /// </summary>
+    public static class NormTypeExtensions {
+
+        /// <summary>
+        /// true for the method-automatic members <see cref="NormType.L2"/>, <see cref="NormType.L2noMean"/>, <see cref="NormType.H1"/>
+        /// </summary>
+        public static bool IsAutomatic(this NormType nt) {
+            return nt == NormType.L2 || nt == NormType.L2noMean || nt == NormType.H1;
+        }
+
+        /// <summary>
+        /// true for the embedded members
+        /// </summary>
+        public static bool IsEmbedded(this NormType nt) {
+            return nt == NormType.L2_embedded || nt == NormType.L2noMean_embedded || nt == NormType.H1_embedded;
+        }
+
+        /// <summary>
+        /// true for the approximate members
+        /// </summary>
+        public static bool IsApproximate(this NormType nt) {
+            return nt == NormType.L2_approximate || nt == NormType.L2noMean_approximate || nt == NormType.H1_approximate;
+        }
+
+        /// <summary>
+        /// Resolves the method: explicit members are returned unchanged; automatic members become
+        /// embedded if <paramref name="nested"/>, else approximate.
+        /// </summary>
+        public static NormType Resolve(this NormType nt, bool nested) {
+            switch(nt) {
+                case NormType.L2: return nested ? NormType.L2_embedded : NormType.L2_approximate;
+                case NormType.L2noMean: return nested ? NormType.L2noMean_embedded : NormType.L2noMean_approximate;
+                case NormType.H1: return nested ? NormType.H1_embedded : NormType.H1_approximate;
+                default: return nt;
+            }
+        }
     }
 }

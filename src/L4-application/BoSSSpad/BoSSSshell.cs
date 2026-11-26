@@ -128,6 +128,8 @@ namespace BoSSS.Application.BoSSSpad {
             AddEnumFormatter<ITimestepInfo>();
             AddEnumFormatter<Job.Deployment>();
 
+            BoSSSpadGnuplotExtensions.RegisterPlotFormatters(); // Plot2Ddata, Plot2Ddata[,] -> SVG plot
+
             AddDictFormatter<string, Job>();
             AddDictFormatter<string, IEnumerable<ISessionInfo>>(optValFormatter: (SessionEnum => SessionEnum.Count() + " sessions"));
             AddObjectFormatter<Job>();

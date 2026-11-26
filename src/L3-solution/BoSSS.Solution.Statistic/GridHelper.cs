@@ -8,7 +8,10 @@ using BoSSS.Foundation.Grid.Aggregation;
 
 namespace BoSSS.Solution.Statistic
 {
-    static class GridHelper
+    /// <summary>
+    /// Utilities for grids
+    /// </summary>
+    public static class GridHelper
     {
         /// <summary>
         /// Extracts a GridData object from IGridData, if there is one.

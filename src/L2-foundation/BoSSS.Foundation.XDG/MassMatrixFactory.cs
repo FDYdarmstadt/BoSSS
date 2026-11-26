@@ -845,7 +845,7 @@ namespace BoSSS.Foundation.XDG {
 #if DEBUG
                         for(int n = 0; n < N; n++)
                             for(int m = 0; m < N; m++)
-                                Debug.Assert(inv_Blk[n, m] == inv_Blk[m, n]);
+                                Debug.Assert(inv_Blk[n, m] == inv_Blk[m, n], $"Inverse block is expected to be symmetric, but for entry ({n},{m}) vs. ({m},{n}) i got {inv_Blk[n, m]} vs. {inv_Blk[m, n]}.");
 
 #endif
                     } catch(ArithmeticException) {
