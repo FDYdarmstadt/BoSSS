@@ -177,15 +177,13 @@ namespace BoSSS.Solution.Gnuplot {
         }
 
         /// <summary>
-        /// Conversts continuous numbers into line colors; useful, when a Plot is created by a loop.
+        /// Converts continuous numbers into line colors; useful, when a Plot is created by a loop.
         /// </summary>
         public void SetPointTypeFromIndex(int i) {
             if (i < 0)
                 throw new ArgumentOutOfRangeException();
-            
 
             var values = Enum.GetValues(typeof(PointTypes)).Cast<PointTypes>().Where(pt => pt != PointTypes.Dot).ToArray(); // ommit "Dot", because it is invisible
-            Debug.Assert(values[0] == PointTypes.Dot);
             this.PointType = values[i % values.Length];
         }
 
