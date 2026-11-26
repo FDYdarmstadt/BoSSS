@@ -107,10 +107,7 @@ namespace BoSSS.Application.BoSSSpad {
                 throw new NotImplementedException("Is this still used by anyone?");
                 //return gp.PlotGIF();
             } else if(PlotMode == PlotNowMode.SVG) {
-                var svg = gp.PlotSVG();
-                if (HtmlOutput.IsActive)
-                    HtmlOutput.WriteSvg(svg.Value);
-                return svg;
+                return gp.PlotSVG();
             } else {
                 throw new NotImplementedException("Unknown option: " + PlotMode);
             }
@@ -149,7 +146,7 @@ namespace BoSSS.Application.BoSSSpad {
             } else {
                 var svg = cl.PreviewSVG();
                 if (HtmlOutput.IsActive)
-                    HtmlOutput.WriteSvg(svg.Value);
+                    HtmlOutput.WriteHtmlValue(svg, fromPlotNow: true);
                 return svg;
             }
         }
