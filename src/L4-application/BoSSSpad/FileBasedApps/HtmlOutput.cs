@@ -277,7 +277,7 @@ namespace BoSSS.Application.FileBasedApps {
                         "throwOnError:false,trust:false,maxExpand:1000,maxSize:50})" +
                         "}catch(e){node.textContent=node.dataset.tex;node.classList.add('math-error')}})});</script><style>" +
                         "*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#243642;font:14px/1.6 system-ui,sans-serif}" +
-                        "main{max-width:1120px;margin:24px auto;padding:28px 36px 48px;background:white;border:1px solid #e0e8ec;border-radius:10px}" +
+                        "main{width:calc(100% - 32px);max-width:1800px;margin:16px auto;padding:24px 32px 40px;background:white;border:1px solid #e0e8ec;border-radius:10px}" +
                         ".report-header{display:flex;align-items:center;gap:16px;padding:0 0 20px;margin-bottom:20px;border-bottom:1px solid #dce6eb}.report-logo{width:68px;flex:none}.report-logo svg{display:block;width:100%;height:auto}.report-header small{display:block;color:#56717e;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.report-header strong{display:block;color:#163a52;font-size:19px;line-height:1.3;overflow-wrap:anywhere}" +
                         "h1,h2,h3{line-height:1.25;color:#163a52}h1{font-size:1.6em}h2{margin-top:1.5em;font-size:1.25em}" +
                         ".console-output{max-height:15em;overflow-y:auto;overflow-x:hidden;margin:10px 0;padding:12px 14px;border-left:3px solid #9fb7c3;border-radius:4px;background:#f3f6f8;color:#334b58;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 Consolas,monospace}.console{white-space:pre-wrap;overflow-wrap:anywhere}" +
@@ -285,7 +285,9 @@ namespace BoSSS.Application.FileBasedApps {
                         ".plot-download{display:inline-block;margin-top:8px;font-size:14px;color:#245a83}" +
                         ".unhandled-error{border-left:4px solid #a32020;padding:8px 16px;background:#fff2f2;color:#761919}" +
                         ".unhandled-error pre{white-space:pre-wrap;overflow-wrap:anywhere;background:transparent}" +
-                        ".display-table{overflow-x:auto;margin:1em 0}table{border-collapse:collapse;max-width:100%}" +
+                        ".display{margin:4px 0;font-size:13px;line-height:1.4}.display-value{margin:0}.display-array{margin:0;font-family:Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}" +
+                        ".display-table{width:max-content;max-width:100%;overflow-x:auto;margin:4px 0}table{border-collapse:collapse;max-width:100%}.display-table table{font-size:12px}" +
+                        ".display-table th,.display-table td{border:0;padding:2px 8px;text-align:left;vertical-align:top}.display-table th{white-space:nowrap;background:#eef3f7}.display-table tbody tr:nth-child(even){background:#f3f6f8}" +
                         ".bosss-math-block{display:block;overflow-x:auto;overflow-y:hidden}" +
                         "th,td{border:1px solid #cbd5df;padding:6px 10px;text-align:left}th{background:#eef3f7}" +
                         ".source-cell{margin:0;padding:20px 0;border-top:1px solid #e5edf1}.source-code summary{cursor:pointer;color:#31546e;font-weight:600}.source-lines{color:#6d8390;font-size:.9em;font-weight:400}" +
@@ -306,12 +308,12 @@ namespace BoSSS.Application.FileBasedApps {
                         ".relocated-definition{margin:8px 0;padding:12px 16px;border-left:4px solid #9fb7c3;background:#f3f6f8}.relocated-definition summary{cursor:pointer;color:#31546e;font-weight:600}.relocated-definition pre{margin:8px 0 0}.relocated-note{margin:6px 0;color:#56717e;font-size:12px}.relocated-note a{color:inherit}" +
                         ".additional-definitions{margin:24px 0 0;padding:20px;background:white;border:1px solid #dce6eb;border-radius:8px}.additional-definitions summary{cursor:pointer;color:#31546e;font-weight:600}.additional-definitions pre{margin-bottom:0}" +
                         "#view-full:checked~.report-output .additional-definitions{display:none}" +
-                        "main:has(#view-full:checked){max-width:1500px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px 0;background:transparent;border-color:transparent}" +
+                        "main:has(#view-full:checked){max-width:1800px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px 0;background:transparent;border-color:transparent}" +
                         "main:has(#view-full:checked)>.report-header,main:has(#view-full:checked)>.view-controls,main:has(#view-full:checked)>.definitions-notice{grid-column:1/-1}" +
                         "#view-full:checked~.full-source,#view-full:checked~.report-output{min-width:0;background:white;border:1px solid #e0e8ec;border-radius:10px;padding:20px}" +
                         "#view-full:checked~.full-source,#view-full:checked~.report-output{grid-column:1}" +
                         "@media(max-width:900px){main:has(#view-full:checked){grid-template-columns:minmax(0,1fr)}}" +
-                        "@media(max-width:700px){main{margin:0;padding:20px;border:0;border-radius:0}.report-logo{width:52px}}" +
+                        "@media(max-width:700px){main{width:100%;margin:0;padding:20px;border:0;border-radius:0}.report-logo{width:52px}}" +
                         "</style></head><body><main><header class=\"report-header\"><span class=\"report-logo\" role=\"img\" aria-label=\"BoSSS logo\">" +
                         Logo + "</span><div><small>BoSSSpad report</small><strong>" + title + "</strong></div></header>");
                 if (cells != null) Append(

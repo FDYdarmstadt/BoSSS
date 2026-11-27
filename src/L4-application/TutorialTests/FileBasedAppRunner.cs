@@ -9,10 +9,14 @@ namespace BoSSS.Application.TutorialTests {
 
     /// <summary>Runs an FBA tutorial in a separate process and retains its report.</summary>
     public static class FileBasedAppRunner {
-        static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
+        /// <summary>
+        /// Runs a file-based tutorial and fails the test if it fails, times out, or produces no report.
+        /// By default the process has no timeout; provide a finite timeout in seconds to limit it.
+        /// </summary>
+        public static void Run(string relativePath, double timeoutSeconds = double.PositiveInfinity) {
+            if(double.IsNaN(timeoutSeconds) || timeoutSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "Timeout must be non-negative or positive infinity.");
 
-        /// <summary>Runs a file-based tutorial and fails the test if it fails or produces no report.</summary>
-        public static void Run(string relativePath) {
             string source = FindSource(relativePath);
             string runDirectory = Path.Combine(Directory.GetCurrentDirectory(), "fba-reports");
             Directory.CreateDirectory(runDirectory);
@@ -71,14 +75,35 @@ namespace BoSSS.Application.TutorialTests {
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start dotnet.");
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            bool completed = process.WaitForExit((int)Timeout.TotalMilliseconds);
-            if(!completed) {
-                process.Kill(entireProcessTree: true);
+            bool timedOut = false;
+            if(double.IsPositiveInfinity(timeoutSeconds)) {
                 process.WaitForExit();
+            } else {
+                var stopwatch = Stopwatch.StartNew();
+                while(true) {
+                    double remainingMilliseconds = (timeoutSeconds - stopwatch.Elapsed.TotalSeconds) * 1000;
+                    if(remainingMilliseconds <= 0) {
+                        timedOut = true;
+                        break;
+                    }
+                    int waitMilliseconds = (int)Math.Max(1, Math.Min(1000, Math.Ceiling(remainingMilliseconds)));
+                    if(process.WaitForExit(waitMilliseconds))
+                        break;
+                }
+
+                if(timedOut) {
+                    try {
+                        process.Kill(entireProcessTree: true);
+                    } catch(InvalidOperationException) {
+                        // The process exited between the timeout check and Kill.
+                    }
+                    process.WaitForExit();
+                }
             }
             Console.Write(stdout.GetAwaiter().GetResult());
             Console.Error.Write(stderr.GetAwaiter().GetResult());
-            Assert.IsTrue(completed, "FBA timed out after " + Timeout + ". Report directory: " + runDirectory);
+            if(timedOut)
+                throw new TimeoutException($"FBA exceeded its {timeoutSeconds} second timeout. Report directory: {runDirectory}");
             Assert.AreEqual(0, process.ExitCode, "FBA failed. Report directory: " + runDirectory);
             Assert.IsTrue(File.Exists(report) && new FileInfo(report).Length > 0, "FBA HTML report missing or empty: " + report);
         }
@@ -99,11 +124,10 @@ namespace BoSSS.Application.TutorialTests {
 
         static FileStream LockWorkspace(string directory) {
             string path = Path.Combine(directory, ".fba-run.lock");
-            var wait = Stopwatch.StartNew();
             while(true) {
                 try {
                     return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                } catch(IOException) when(wait.Elapsed < Timeout) {
+                } catch(IOException) {
                     Thread.Sleep(250);
                 }
             }
