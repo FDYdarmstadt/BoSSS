@@ -46,6 +46,10 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("InitialValues/InitialValues.ipynb");
         }
 
+        [NUnitFileToCopyHack("InitialValues/InitialValues.fba.cs")]
+        [Test]
+        static public void Run__InitialValues_fba() => RunWorksheet("InitialValues.fba.cs");
+
 
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("quickStartCNS/IsentropicVortex.ipynb")]
@@ -53,6 +57,10 @@ namespace BoSSS.Application.TutorialTests {
         static public void Run__IsentropicVortex() {
             RunWorksheet("quickStartCNS/IsentropicVortex.ipynb");
         }
+
+        [NUnitFileToCopyHack("quickStartCNS/IsentropicVortex.fba.cs")]
+        [Test]
+        static public void Run__IsentropicVortex_fba() => RunWorksheet("IsentropicVortex.fba.cs");
       
 
         /// <summary> Testing of respective worksheet. </summary>
@@ -62,6 +70,10 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("shortTutorialMatlab/tutorialMatlab.ipynb");
         }
 
+        [NUnitFileToCopyHack("shortTutorialMatlab/tutorialMatlab.fba.cs")]
+        [Test]
+        static public void Run__tutorialMatlab_fba() => RunWorksheet("tutorialMatlab.fba.cs");
+
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("ue2Basics/ue2Basics.ipynb")]
         [Test]
@@ -69,6 +81,10 @@ namespace BoSSS.Application.TutorialTests {
             //--test=BoSSS.Application.TutorialTests.AllUpTest.Run__ue2Basics
             RunWorksheet("ue2Basics/ue2Basics.ipynb");
         }
+
+        [NUnitFileToCopyHack("ue2Basics/ue2Basics.fba.cs")]
+        [Test]
+        static public void Run__ue2Basics_fba() => RunWorksheet("ue2Basics.fba.cs");
 
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("WeakVsSuperweak/WeakVsSuperweak.ipynb")]
@@ -78,6 +94,10 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("WeakVsSuperweak/WeakVsSuperweak.ipynb");
         }
 
+        [NUnitFileToCopyHack("WeakVsSuperweak/WeakVsSuperweak.fba.cs")]
+        [Test]
+        static public void Run__WeakVsSuperweak_fba() => RunWorksheet("WeakVsSuperweak.fba.cs");
+
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("CsharpAndBoSSSpad/CsharpAndBoSSSpad.ipynb")]
         [Test]
@@ -86,12 +106,20 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("CsharpAndBoSSSpad/CsharpAndBoSSSpad.ipynb");
         }
 
+        [NUnitFileToCopyHack("CsharpAndBoSSSpad/CsharpAndBoSSSpad.fba.cs")]
+        [Test]
+        static public void Run__CsharpAndBoSSSpad_fba() => RunWorksheet("CsharpAndBoSSSpad.fba.cs");
+
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("SpatialOperatorNexpTimeInt/SpatialOperatorNexpTimeInt.ipynb")]
         [Test]
         static public void Run__SpatialOperatorNexpTimeInt() {
             RunWorksheet("SpatialOperatorNexpTimeInt/SpatialOperatorNexpTimeInt.ipynb");
         }
+
+        [NUnitFileToCopyHack("SpatialOperatorNexpTimeInt/SpatialOperatorNexpTimeInt.fba.cs")]
+        [Test]
+        static public void Run__SpatialOperatorNexpTimeInt_fba() => RunWorksheet("SpatialOperatorNexpTimeInt.fba.cs");
 
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("ue5NumFluxConv/ue5NumFluxConv.ipynb")]
@@ -100,12 +128,20 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("ue5NumFluxConv/ue5NumFluxConv.ipynb");
         }
 
+        [NUnitFileToCopyHack("ue5NumFluxConv/ue5NumFluxConv.fba.cs")]
+        [Test]
+        static public void Run__ue5NumFluxConv_fba() => RunWorksheet("ue5NumFluxConv.fba.cs");
+
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("HeatEquationSolver/HeatEquationSolver.ipynb")]
         [Test]
         static public void Run__HeatEquationSolver() {
             RunWorksheet("HeatEquationSolver/HeatEquationSolver.ipynb");
         }
+
+        [NUnitFileToCopyHack("HeatEquationSolver/HeatEquationSolver.fba.cs")]
+        [Test]
+        static public void Run__HeatEquationSolver_fba() => RunWorksheet("HeatEquationSolver.fba.cs");
 
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("ue6ScalarConvStability/ue6ScalarConvStability.ipynb")]
@@ -114,12 +150,20 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("ue6ScalarConvStability/ue6ScalarConvStability.ipynb");
         }
 
+        [NUnitFileToCopyHack("ue6ScalarConvStability/ue6ScalarConvStability.fba.cs")]
+        [Test]
+        static public void Run__ue6ScalarConvStability_fba() => RunWorksheet("ue6ScalarConvStability.fba.cs");
+
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("tutorial9-SIP/sip.ipynb")]
         [Test]
         static public void Run__sip() {
             RunWorksheet("tutorial9-SIP/sip.ipynb");
         }
+
+        [NUnitFileToCopyHack("tutorial9-SIP/sip.fba.cs")]
+        [Test]
+        static public void Run__sip_fba() => RunWorksheet("sip.fba.cs");
 
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("tutorial10-PoissonSystem/Poisson.ipynb")]
@@ -129,12 +173,20 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("tutorial10-PoissonSystem/Poisson.ipynb");
         }
 
+        [NUnitFileToCopyHack("tutorial10-PoissonSystem/Poisson.fba.cs")]
+        [Test]
+        static public void Run__Poisson_fba() => RunWorksheet("Poisson.fba.cs");
+
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("tutorial11-Stokes/StokesEq.ipynb")]
         [Test]
         static public void Run__StokesEq() {
             RunWorksheet("tutorial11-Stokes/StokesEq.ipynb");
         }
+
+        [NUnitFileToCopyHack("tutorial11-Stokes/StokesEq.fba.cs")]
+        [Test]
+        static public void Run__StokesEq_fba() => RunWorksheet("StokesEq.fba.cs");
 
          /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("tutorial12-LinearSolvers/LinearSolverTutorial.ipynb")]
@@ -143,12 +195,20 @@ namespace BoSSS.Application.TutorialTests {
             RunWorksheet("tutorial12-LinearSolvers/LinearSolverTutorial.ipynb");
         }
 
+        [NUnitFileToCopyHack("tutorial12-LinearSolvers/LinearSolverTutorial.fba.cs")]
+        [Test]
+        static public void Run__LinearSolverTutorial_fba() => RunWorksheet("LinearSolverTutorial.fba.cs");
+
         /// <summary> Testing of respective worksheet. </summary>
         [NUnitFileToCopyHack("XDGagglomeration/XDGagglomeration.ipynb")]
         [Test]
         static public void Run__XDGagglomeration() {
             RunWorksheet("XDGagglomeration/XDGagglomeration.ipynb");
         }
+
+        [NUnitFileToCopyHack("XDGagglomeration/XDGagglomeration.fba.cs")]
+        [Test]
+        static public void Run__XDGagglomeration_fba() => RunWorksheet("XDGagglomeration.fba.cs");
 
         /// <summary>Runs a file-based app through the tutorial test runner.</summary>
         [NUnitFileToCopyHack("FileBasedApps/hello.fba.cs")]
