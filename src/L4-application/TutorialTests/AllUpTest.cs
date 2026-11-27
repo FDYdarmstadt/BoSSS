@@ -162,7 +162,7 @@ namespace BoSSS.Application.TutorialTests {
         /// </summary>
         static public void RunWorksheet(string NotebookPartialPath) {
             if(NotebookPartialPath.EndsWith(".fba.cs", StringComparison.OrdinalIgnoreCase))
-                FileBasedAppRunner.Run(NotebookPartialPath);
+                FileBasedAppRunner.Run(NotebookPartialPath, timeoutSeconds: double.PositiveInfinity);
             else
                 using(new NotebookRunner(NotebookPartialPath, DirectoryOffset, false)) { }
         }

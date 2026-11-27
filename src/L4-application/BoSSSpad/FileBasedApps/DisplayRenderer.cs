@@ -34,6 +34,8 @@ namespace BoSSS.Application.FileBasedApps {
                     if (rows.Count > MaxRows) break;
                 }
                 var first = rows.FirstOrDefault(item => item != null);
+                if (first == null || IsScalar(first.GetType()))
+                    return RenderInlineSequence(rows);
                 var properties = first == null ? Array.Empty<PropertyInfo>() : Properties(first.GetType());
                 if (properties.Length == 0)
                     return RenderTable(new[] { "Value" }, rows.Select(item => new[] { item }));
@@ -42,7 +44,18 @@ namespace BoSSS.Application.FileBasedApps {
             var objectProperties = Properties(value.GetType());
             return objectProperties.Length == 0
                 ? "<div class=\"display-value\">" + Encode(value) + "</div>"
-                : RenderTable(objectProperties.Select(p => p.Name).ToArray(), new[] { PropertyValues(value, objectProperties) });
+                : RenderTable(new[] { "Property", "Value" }, objectProperties.Select(p => new[] { p.Name, p.GetValue(value) }));
+        }
+
+        static string RenderInlineSequence(List<object?> values) {
+            var html = new StringBuilder("<div class=\"display-array\">[ ");
+            int count = Math.Min(values.Count, MaxRows);
+            for (int i = 0; i < count; i++) {
+                if (i > 0) html.Append(", ");
+                html.Append(Encode(values[i]));
+            }
+            if (values.Count > MaxRows) html.Append(", …");
+            return html.Append(" ]</div>").ToString();
         }
 
         static IEnumerable<object?[]> MatrixRows(Array matrix) {
