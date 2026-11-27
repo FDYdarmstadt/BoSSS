@@ -624,7 +624,10 @@ namespace BoSSS.Solution.Statistic {
         /// only the norm is relevant, not the method (embedded/approximate): <see cref="NormType.L2"/> or <see cref="NormType.L2noMean"/> (and their explicit variants);
         /// H1 is not supported, since the gradient of the exact solution is not available.
         /// </param>
-        static public double ErrorAgainstExact(this DGField f, Func<string, ScalarFunction> exactSolution, NormType normType) {
+        /// <param name="quadratureOrder">
+        /// quadrature order; if not positive (default), 3 times the polynomial degree of <paramref name="f"/> plus 3 is used
+        /// </param>
+        static public double ErrorAgainstExact(this DGField f, Func<string, ScalarFunction> exactSolution, NormType normType, int quadratureOrder = -1) {
             using(var tr = new FuncTrace()) {
                 bool IgnoreMeanValue;
                 switch(normType) {
@@ -640,7 +643,7 @@ namespace BoSSS.Solution.Statistic {
                     throw new NotSupportedException($"Error against exact solution: norm {normType} is not supported (H1 would require the gradient of the exact solution); use an L2-type norm or the experimental convergence.");
                 }
 
-                int quadOrder = f.Basis.Degree * 3 + 3;
+                int quadOrder = (quadratureOrder > 0) ? quadratureOrder : f.Basis.Degree * 3 + 3;
                 var parts = new List<(ConventionalDGField fld, ScalarFunction exact, ICompositeQuadRule<QuadRule> rule)>();
                 if(f is XDGField xf) {
                     var trk = xf.Basis.Tracker;

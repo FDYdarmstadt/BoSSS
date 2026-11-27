@@ -184,7 +184,7 @@ namespace BoSSS.Foundation.IO {
                         }
 
                         // exact solution available?
-                        Func<string, ScalarFunction>[] exactS = members.Select(k => GetExactSolution(controls[k], GetField(k), tsS[k].ts.PhysicalTime)).ToArray();
+                        Func<string, ScalarFunction>[] exactS = members.Select(k => controls[k].TryGetExactSolution(GetField(k), tsS[k].ts.PhysicalTime)).ToArray();
                         bool exact = useExactSolution && exactS.All(e => e != null);
                         bool isH1 = nt == NormType.H1 || nt == NormType.H1_embedded || nt == NormType.H1_approximate;
                         if(exact && isH1) {
@@ -311,46 +311,6 @@ namespace BoSSS.Foundation.IO {
 
         static long GetDOFs(DGField f) {
             return (f is ConventionalDGField) ? f.Mapping.TotalLength : f.Mapping.GetTotalNoOfDOFs();
-        }
-
-        /// <summary>
-        /// Exact solution for field <paramref name="f"/> from the control object, or null if not available.
-        /// For XDG fields, every species needs an entry (`field#species`, which takes precedence, or `field`).
-        /// </summary>
-        static Func<string, ScalarFunction> GetExactSolution(AppControl ctrl, DGField f, double time) {
-            if(ctrl == null)
-                return null;
-            IDictionary<string, IBoundaryAndInitialData> ex;
-            try {
-                ex = ctrl.ExactSolutions;
-            } catch(Exception) {
-                return null;
-            }
-            if(ex == null || ex.Count <= 0)
-                return null;
-
-            string name = f.Identification;
-            IBoundaryAndInitialData Lookup(string spc) {
-                if(spc != null && ex.TryGetValue(name + "#" + spc, out var r1))
-                    return r1;
-                if(ex.TryGetValue(name, out var r2))
-                    return r2;
-                return null;
-            }
-
-            string[] spcS = (f is XDGField xf) ? xf.Basis.Tracker.SpeciesNames.ToArray() : new string[] { null };
-            var data = new Dictionary<string, IBoundaryAndInitialData>();
-            foreach(var spc in spcS) {
-                var d = Lookup(spc);
-                if(d == null)
-                    return null;
-                data[spc ?? ""] = d;
-            }
-
-            return delegate (string spc) {
-                var d = data[spc ?? ""];
-                return (MultidimensionalArray input, MultidimensionalArray output) => d.EvaluateV(input, time, output);
-            };
         }
     }
 }

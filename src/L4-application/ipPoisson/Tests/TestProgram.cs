@@ -418,6 +418,41 @@ namespace BoSSS.Application.SipPoisson.Tests {
             SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
         }
 
+        /// <summary>
+        /// Test of the unified solver convergence test driver <see cref="ConvergenceTest.SolverConvergenceTest(IEnumerable{BoSSS.Solution.Control.AppControl}, string, ConvergenceTestOptions, ValueTuple{string, NormType, double, double, double}[])"/>:
+        /// the same problem is run once with exact solution in the control objects (error against the exact solution),
+        /// and once without (experimental convergence against the finest mesh); both must give consistent slopes.
+        /// </summary>
+        [Test]
+        public static void SolverConvergenceDriver_ExactVsExperimental() {
+            int p = 2;
+            int[] ResS = new int[] { 4, 8, 16, 32 };
+
+            List<BoSSS.Solution.Control.AppControl> Controls(bool withExactSolution) {
+                var ret = new List<BoSSS.Solution.Control.AppControl>();
+                foreach(int res in ResS) {
+                    var C = SipHardcodedControl.Square(res, res, p);
+                    C.savetodb = false;
+                    if(!withExactSolution)
+                        C.ExactSolutions_EvaluatorsVec.Remove("T");
+                    else
+                        Assert.IsTrue(C.ExactSolutions_EvaluatorsVec.ContainsKey("T"));
+                    ret.Add(C);
+                }
+                return ret;
+            }
+
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = false, SlopeOnly = true };
+
+            // 'L2noMean' is meaningless for this problem with Dirichlet boundary conditions, so plain L2 is used
+            var exact = Controls(true).SolverConvergenceTest("ipPoisson exact", opts, ("T", NormType.L2, p + 0.5, 0.0, 0.0)).Single();
+            var experimental = Controls(false).SolverConvergenceTest("ipPoisson experimental", opts, ("T", NormType.L2, p + 0.5, 0.0, 0.0)).Single();
+
+            Console.WriteLine($"slope, exact solution: {exact.slope}; slope, finest mesh as reference: {experimental.slope}");
+            Assert.IsTrue(Math.Abs(exact.slope - experimental.slope) < 0.5, "slopes of exact and experimental convergence are inconsistent");
+            Assert.IsTrue(Math.Abs(exact.Intercept - experimental.Intercept) > 1.0e-6, "exact and experimental convergence give identical results: the exact solution was probably not used (or not removed).");
+        }
+
         public static bool FailAssertion = true;
         private static double[] SipSolverConvergenceTest(IEnumerable<SipControl> _CS, bool useExactSolution, double[] ExpectedSlopes) {
             var CS = _CS.ToArray();

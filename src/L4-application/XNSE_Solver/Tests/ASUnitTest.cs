@@ -951,11 +951,11 @@ namespace BoSSS.Application.XNSE_Solver.Tests {
                 { (3, TaylorCouette.Mode.TestIBM),    new[] { ("VelocityX", 4.0, -0.109, 0.1), ("VelocityY", 4.0, -0.105, 0.1), ("Pressure", 3.0, -1.639, 0.1) } }
             };
 
-            XNSESolverConvergenceTest(Tst, CS, true, RegressionBounds[(FlowSolverDegree, modus)]);
+            XNSESolverConvergenceTest(Tst, CS, RegressionBounds[(FlowSolverDegree, modus)]);
 
 
             //writing the Reference Data:
-            //var RegData = XNSESolverConvergenceTest(Tst, CS, true, RegressionBounds[(FlowSolverDegree, modus)]);
+            //var RegData = XNSESolverConvergenceTest(Tst, CS, RegressionBounds[(FlowSolverDegree, modus)]);
             //using(var dataFile = new System.IO.StreamWriter("RegData.txt", true)) {
             //    dataFile.Write("FlowSolverDegree: " + FlowSolverDegree);
             //    dataFile.Write(" modus: " + modus.ToString());
@@ -1595,108 +1595,25 @@ namespace BoSSS.Application.XNSE_Solver.Tests {
         }
 
 
-        private static (string Name, double slope, double Intercept)[] XNSESolverConvergenceTest(IXNSETest Tst, XNSE_Control[] CS, bool useExactSolution, (string Name, double Slope, double intercept, double interceptTol)[] RegResults) {
+        /// <summary>
+        /// Convergence test of the XNSE solver for velocity and pressure; 
+        /// the reference (exact solution, if provided by the control objects, otherwise finest mesh) is selected by 
+        /// <see cref="ConvergenceTest.SolverConvergenceTest(IEnumerable{AppControl}, string, ConvergenceTestOptions, ValueTuple{string, NormType, double, double, double}[])"/>.
+        /// </summary>
+        private static (string Name, double slope, double Intercept)[] XNSESolverConvergenceTest(IXNSETest Tst, XNSE_Control[] CS, (string Name, double Slope, double intercept, double interceptTol)[] RegResults) {
             int D = Tst.SpatialDimension;
-            int NoOfMeshes = CS.Length;
             if ( RegResults.Length != D + 1 )
                 throw new ArgumentException("Expecting slopes for velocity and pressure.");
 
-            var Ret = new List<(string Name, double slope, double Intercept)>();
-
-            if ( useExactSolution ) {
-                if ( NoOfMeshes < 2 )
-                    throw new ArgumentException("At least two meshes required for convergence against exact solution.");
-
-                MultidimensionalArray errorS = null;
-                string[] Names = null;
-
-                double[] hS = new double[NoOfMeshes];
-                XNSE[] solvers = new XNSE[NoOfMeshes];
-
-                for ( int k = 0; k < CS.Length; k++ ) {
-
-                    var C = CS[k];
-                    //using(var solver = new XNSE()) {
-                    var solver = new XNSE();
-                    solvers[k] = solver;
-                    {
-                        //Console.WriteLine("Warning! - enabled immediate plotting");
-                        //C.ImmediatePlotPeriod = 1;
-                        //C.SuperSampling = 3;
-
-                        solver.Init(C);
-                        solver.RunSolverMode();
-
-                        //-------------------Evaluate Error ---------------------------------------- 
-                        var evaluator = new XNSEErrorEvaluator<XNSE_Control>(solver);
-                        double[] LastErrors = evaluator.ComputeL2Error(Tst.steady ? 0.0 : Tst.dt, C);
-                        double[] ErrThresh = Tst.AcceptableL2Error;
-
-
-                        if ( k == 0 ) {
-                            errorS = MultidimensionalArray.Create(NoOfMeshes, LastErrors.Length);
-                            Names = new string[LastErrors.Length];
-                            if ( RegResults.Length != Names.Length )
-                                throw new ArgumentOutOfRangeException();
-                        } else {
-                            if ( LastErrors.Length != Names.Length )
-                                throw new ApplicationException();
-                        }
-
-                        if ( LastErrors.Length != ErrThresh.Length )
-                            throw new ApplicationException();
-                        for ( int i = 0; i < ErrThresh.Length; i++ ) {
-                            Console.WriteLine($"L2 error, '{solver.Operator.DomainVar[i]}': \t{LastErrors[i]}");
-                            Names[i] = solver.Operator.DomainVar[i];
-                        }
-
-                        errorS.SetRow(k, LastErrors);
-                        hS[k] = evaluator.GetGrid_h();
-                    }
-
-                }
-
-                for ( int i = 0; i < errorS.GetLength(1); i++ ) {
-                    var RegModel = hS.LogLogRegression(errorS.GetColumn(i));
-                    var RegRef = RegResults.Single(ttt => ttt.Name == Names[i]);
-                    Console.WriteLine($"Convergence slope for Error of '{Names[i]}': \t{RegModel.Slope}\tIntercept: \t{RegModel.Intercept}\t(Expecting: {RegRef.Slope}, {RegRef.intercept}+/-{RegRef.interceptTol})");
-                    Ret.Add((Names[i], RegModel.Slope, RegModel.Intercept));
-                }
-
-                for ( int i = 0; i < errorS.GetLength(1); i++ ) {
-                    var RegModel = hS.LogLogRegression(errorS.GetColumn(i));
-                    var RegRef = RegResults.Single(ttt => ttt.Name == Names[i]);
-
-
-                    Assert.GreaterOrEqual(RegModel.Slope, RegRef.Slope, $"Convergence Slope of {Names[i]} is degenerate.");
-                    Assert.GreaterOrEqual(RegModel.Intercept, RegRef.intercept - RegRef.interceptTol, $"Convergence Intercept of {Names[i]} is degenerate.");
-                    Assert.LessOrEqual(RegModel.Intercept, RegRef.intercept + RegRef.interceptTol, $"Convergence Intercept of {Names[i]} overshoot.");
-                }
-
-                foreach ( var s in solvers ) {
-                    s.Dispose();
-                }
-            } else {
-                if ( NoOfMeshes < 3 )
-                    throw new ArgumentException("At least three meshes required for convergence if finest solution is assumed to be exact.");
-
-
-
-                BoSSS.Solution.Statistic.ConvergenceTest.SolverConvergenceTest_Experimental(
-                    CS,
-                    "Experimental Convergence",
-                    (D + 1).ForLoop(iVar => (iVar < D ? VariableNames.Velocity_d(iVar) : VariableNames.Pressure,
-                                             iVar < D ? NormType.L2_approximate : NormType.L2noMean_approximate,
-                                             RegResults[iVar].Slope,
-                                             RegResults[iVar].intercept, RegResults[iVar].interceptTol)));
-
-            }
-
-
-
-            return Ret.ToArray();
-
-
+            // velocity: L2; pressure: L2 without mean value (one mean over both species);
+            // the reference values (slopes, intercepts) were established with quadrature order 1 (the order of the former XNSEErrorEvaluator,
+            // which used the cached orders of the level-set tracker, and there were none); keep it, so that the numbers do not change.
+            // (A higher order, e.g. the default 3p+3 of the driver, is more accurate, but shifts the intercepts, e.g. VelocityX: 0.74 -> 0.82, see FINDINGS F21.)
+            return BoSSS.Solution.Statistic.ConvergenceTest.SolverConvergenceTest(
+                CS,
+                "XNSE Convergence",
+                new ConvergenceTestOptions() { ExactErrorQuadratureOrder = 1 },
+                RegResults.Select(r => (r.Name, r.Name == VariableNames.Pressure ? NormType.L2noMean : NormType.L2, r.Slope, r.intercept, r.interceptTol)).ToArray());
         }
 
         /// <summary>

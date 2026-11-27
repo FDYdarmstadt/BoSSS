@@ -74,7 +74,7 @@ namespace ZwoLevelSetSolver.Tests {
             //    c.NonLinearSolver.MaxSolverIterations = 100; 
             //}
 
-            controlFiles.SolverConvergenceTest_Experimental("SolverConvP" + p,
+            controlFiles.SolverConvergenceTest("SolverConvP" + p,
                 (VariableNames.DisplacementX, NormType.L2_embedded, p - 1.5, 0, 100000),
                 (VariableNames.DisplacementY, NormType.L2_embedded, p - 1.5, 0, 100000),
                 (BoSSS.Solution.NSECommon.VariableNames.Pressure, NormType.L2noMean_embedded, p - 1.5, 0, 100000),
@@ -216,7 +216,7 @@ namespace ZwoLevelSetSolver.Tests {
 
 
 
-                //BoSSS.Solution.Statistic.ConvergenceTest.SolverConvergenceTest_Experimental(
+                //BoSSS.Solution.Statistic.ConvergenceTest.SolverConvergenceTest(
                 //    CS,
                 //    "Experimental Convergence",
                 //    (D + 1).ForLoop(iVar => (iVar < D ? VariableNames.Velocity_d(iVar) : VariableNames.Pressure,
