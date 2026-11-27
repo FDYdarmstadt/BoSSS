@@ -14,6 +14,22 @@ def fmt_member_header(name: str) -> str:
 def needs_verbatim_kind(kind: str) -> bool:
     return kind in ("FENCE", "FBRACKET", "FDOLLAR", "DOXYENV")
 
+def to_latex_equation(equation: str, kind: str) -> str:
+    """Convert equation delimiters used by Markdown/Doxygen into LaTeX delimiters."""
+    if kind == "FDOLLAR":
+        return equation.replace(r"\f$", "$")
+    if kind == "FBRACKET":
+        return equation.replace(r"\f[", r"\[").replace(r"\f]", r"\]")
+    if kind == "DOXYENV":
+        match = re.match(r"\\f\{(equation\*?|align\*?|alignat\*?|aligned\*?|gather\*?|multline\*?|flalign\*?|eqnarray\*?)\}\{", equation)
+        if match and equation.endswith("}"):
+            return r"\begin{" + match.group(1) + "}" + equation[match.end():-1] + r"\end{" + match.group(1) + "}"
+    if kind == "FENCE":
+        return re.sub(r"^```[ \t]*math[^\n]*\n|\n```$", "", equation, flags=re.IGNORECASE)
+    if kind in ("PARENBT", "DLR_BT", "DLR_BT_SAME", "BT_DLR", "BT_DLR_MIX"):
+        return equation.replace("`", "")
+    return equation
+
 def extract_equations_all(text: str):
     """
     Patterns:
@@ -144,7 +160,7 @@ def check_formulas_xml():
                 report_entries.append("Equations:")
 
                 for eq_text, kind in eqs:
-                    report_entries.append(eq_text)
+                    report_entries.append(to_latex_equation(eq_text, kind))
                 report_entries.append("")
 
 
