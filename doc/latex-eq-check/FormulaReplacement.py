@@ -83,7 +83,10 @@ def extract_equations_all(text: str):
         "BRACKET": 80,
         "PAREN": 70,
         "PARENBT": 70,
-        "DLR_BT": 70,
+        # Prefer the unambiguous $`...`$ form over overlapping backtick-dollar
+        # candidates. Otherwise a closing backtick-dollar from one equation
+        # can open a match that spans later text.
+        "DLR_BT": 75,
         "DLR_BT_SAME": 70,
         "BT_DLR": 70,
         "BT_DLR_MIX": 70,
