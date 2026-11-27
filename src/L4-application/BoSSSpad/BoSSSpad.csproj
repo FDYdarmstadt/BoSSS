@@ -53,7 +53,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Markdig" Version="0.41.3" />
-    <EmbeddedResource Include="../../../logo/BosssLogo.svg" LogicalName="BoSSS.FileBasedApps.Logo.svg" />
+    <EmbeddedResource Include="FileBasedApps/BosssLogo.svg" LogicalName="BoSSS.FileBasedApps.Logo.svg" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\ilPSP\layer_1.2-ilPSP\ilPSP.LinSolvers.MUMPS\ilPSP.LinSolvers.MUMPS.csproj" />
