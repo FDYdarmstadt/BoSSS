@@ -23,6 +23,7 @@ using BoSSS.Foundation.IO;
 using BoSSS.Solution;
 using BoSSS.Solution.AdvancedSolvers;
 using BoSSS.Solution.AdvancedSolvers.Testing;
+using BoSSS.Solution.Control;
 using BoSSS.Solution.Gnuplot;
 using BoSSS.Solution.Statistic;
 using ilPSP;
@@ -341,7 +342,11 @@ namespace BoSSS.Application.SipPoisson.Tests {
                 }
             }
 
-            SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            //SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = true, SlopeOnly = true };
+            Controls.SolverConvergenceTest("SipPoisson - TestOperatorConvergence3D -- TestCartesian2",
+                opts,
+                ("T", NormType.L2, dgDeg + 0.5, 0.0, 0.0));
 
         }
 #endif
@@ -364,7 +369,7 @@ namespace BoSSS.Application.SipPoisson.Tests {
         /// separate method since NUnit test methods must not return a value, but e.g. the 
         /// worksheet 'TemperatureBoundaryCondition' needs the convergence slopes.
         /// </summary>
-        public static double[] OperatorConvergenceCustom(int dgDeg, int setup = 6) {
+        public static void OperatorConvergenceCustom(int dgDeg, int setup = 6) {
 
             var Controls = new List<SipControl>();
             {
@@ -386,7 +391,11 @@ namespace BoSSS.Application.SipPoisson.Tests {
                 }
             }
 
-            return SipSolverConvergenceTest(Controls, false, new double[] { dgDeg + 0.5 });
+            //return SipSolverConvergenceTest(Controls, false, new double[] { dgDeg + 0.5 });
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = true, SlopeOnly = true };
+            Controls.SolverConvergenceTest("SipPoisson - HalfCircle",
+                opts,
+                ("T", NormType.L2, dgDeg + 0.5, 0.0, 0.0));
         }
 
         /// <summary>
@@ -415,7 +424,11 @@ namespace BoSSS.Application.SipPoisson.Tests {
                 }
             }
 
-            SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            //SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = true, SlopeOnly = true };
+            Controls.SolverConvergenceTest("SipPoisson - Square",
+                opts,
+                ("T", NormType.L2, dgDeg + 0.5, 0.0, 0.0));
         }
 
         /// <summary>
@@ -453,6 +466,7 @@ namespace BoSSS.Application.SipPoisson.Tests {
             Assert.IsTrue(Math.Abs(exact.Intercept - experimental.Intercept) > 1.0e-6, "exact and experimental convergence give identical results: the exact solution was probably not used (or not removed).");
         }
 
+        /*
         public static bool FailAssertion = true;
         private static double[] SipSolverConvergenceTest(IEnumerable<SipControl> _CS, bool useExactSolution, double[] ExpectedSlopes) {
             var CS = _CS.ToArray();
@@ -546,5 +560,7 @@ namespace BoSSS.Application.SipPoisson.Tests {
             }
             return slopes;
         }
+    
+        */
     }
 }
