@@ -184,15 +184,14 @@ namespace BoSSS.Foundation.IO {
                         }
 
                         // exact solution available?
-                        Func<string, ScalarFunction>[] exactS = members.Select(k => controls[k].TryGetExactSolution(GetField(k), tsS[k].ts.PhysicalTime)).ToArray();
-                        bool exact = useExactSolution && exactS.All(e => e != null);
-                        bool isH1 = nt == NormType.H1 || nt == NormType.H1_embedded || nt == NormType.H1_approximate;
-                        if(exact && isH1) {
+                        Func<string, ScalarFunction>[] exactS = useExactSolution ? members.Select(k => controls[k].TryGetExactSolution(GetField(k), tsS[k].ts.PhysicalTime)).ToArray() : null;
+                        bool exact = exactS != null && exactS.All(e => e != null);
+                        if(exact && nt.IsH1()) {
                             Console.WriteLine($"Note: '{name}', p={deg}: exact solution available, but H1 errors require the gradient of the exact solution; using the experimental convergence.");
                             exact = false;
                         }
 
-                        int minRes = exact ? 2 : 3;
+                        int minRes = SpatialConvergenceAnalysis.MinimumNumberOfMeshes(exact);
                         if(members.Count < minRes) {
                             Console.WriteLine($"Warning: '{name}', p={deg}: only {members.Count} resolution(s), at least {minRes} required ({(exact ? "error against exact solution" : "experimental convergence")}); skipping.");
                             continue;
@@ -202,19 +201,12 @@ namespace BoSSS.Foundation.IO {
                         long[] dofs;
                         string normLabel;
                         try {
-                            if(exact) {
-                                h = members.Select(k => GridHelper.ExtractGridData(GetField(k).GridDat).Cells.h_minGlobal).ToArray();
-                                dofs = members.Select(k => GetDOFs(GetField(k))).ToArray();
-                                err = members.Select((k, i) => GetField(k).ErrorAgainstExact(exactS[i], nt)).ToArray();
-                                normLabel = $"{nt}, exact";
-                            } else {
-                                var fieldsList = members.Select(k => (IEnumerable<DGField>)new DGField[] { GetField(k) }).ToList();
-                                NormType[] ntRes = DGFieldComparison.ResolveAutomatic(fieldsList, new[] { nt }, out _);
-                                DGFieldComparison.ComputeErrors(fieldsList, out h, out var dofsD, out var errD, ntRes);
-                                err = errD[name];
-                                dofs = dofsD[name];
-                                normLabel = ntRes[0].ToString();
-                            }
+                            var fieldsList = members.Select(k => (IEnumerable<DGField>)new DGField[] { GetField(k) }).ToList();
+                            var res = SpatialConvergenceAnalysis.Compute(fieldsList, new[] { nt }, exact ? new[] { exactS } : null)[0];
+                            h = res.h;
+                            dofs = res.DOFs;
+                            err = res.Error;
+                            normLabel = res.ExactReference ? $"{nt}, exact" : res.NormUsed.ToString();
                         } catch(Exception e) {
                             Console.WriteLine($"Error: '{name}', p={deg}: computation of errors failed ({e.GetType().Name}: {e.Message}); skipping.");
                             tr.Error($"'{name}', p={deg}: {e}");
@@ -307,10 +299,6 @@ namespace BoSSS.Foundation.IO {
             if(main == null || !main.Any())
                 main = tss;
             return main.OrderBy(t => t.TimeStepNumber).Last();
-        }
-
-        static long GetDOFs(DGField f) {
-            return (f is ConventionalDGField) ? f.Mapping.TotalLength : f.Mapping.GetTotalNoOfDOFs();
         }
     }
 }

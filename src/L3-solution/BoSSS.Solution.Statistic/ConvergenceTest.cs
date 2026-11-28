@@ -133,12 +133,9 @@ namespace BoSSS.Solution.Statistic {
 
                 var exactS = new Func<string, ScalarFunction>[NoOfFields][]; // null, if no exact solution is available for the field
                 for(int i = 0; i < NoOfFields; i++) {
-                    var nt = expectedRegressionModels[i].normType;
-                    bool isH1 = nt == NormType.H1 || nt == NormType.H1_embedded || nt == NormType.H1_approximate;
-
                     var ex = new Func<string, ScalarFunction>[NoOfMeshes];
                     for(int k = 0; k < NoOfMeshes; k++) {
-                        if(isH1 || !HasExactSolutions(CS[k]))
+                        if(!HasExactSolutions(CS[k]))
                             break;
                         double time = (options.ExactSolutionTime != null) ? options.ExactSolutionTime(solvers[k]) : CS[k].DefaultFinalTime();
                         ex[k] = CS[k].TryGetExactSolution(fields[k][i], time);
@@ -148,49 +145,19 @@ namespace BoSSS.Solution.Statistic {
                     exactS[i] = ex.All(e => e != null) ? ex : null;
                 }
 
-                // step 3: compute errors in specified norms
+                // step 3: compute errors in specified norms (exact solution or finest mesh as reference, see SpatialConvergenceAnalysis)
                 // ===================================================
 
-                double[][] hS = new double[NoOfFields][];
-                long[][] DOFs = new long[NoOfFields][];
-                double[][] errorS = new double[NoOfFields][];
-                string[] normsUsed = new string[NoOfFields];
-                string[] reference = new string[NoOfFields];
+                var results = SpatialConvergenceAnalysis.Compute(
+                    NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)fields[k]).ToList(),
+                    expectedRegressionModels.Select(m => m.normType).ToArray(),
+                    exactS, options.ExactErrorQuadratureOrder);
 
-                // exact solution
-                for(int i = 0; i < NoOfFields; i++) {
-                    if(exactS[i] == null)
-                        continue;
-
-                    var nt = expectedRegressionModels[i].normType;
-                    hS[i] = NoOfMeshes.ForLoop(k => GridHelper.ExtractGridData(fields[k][i].GridDat).Cells.h_minGlobal);
-                    DOFs[i] = NoOfMeshes.ForLoop(k => (fields[k][i] is ConventionalDGField) ? (long)fields[k][i].Mapping.TotalLength : (long)fields[k][i].Mapping.GetTotalNoOfDOFs());
-                    errorS[i] = NoOfMeshes.ForLoop(k => fields[k][i].ErrorAgainstExact(exactS[i][k], nt, options.ExactErrorQuadratureOrder));
-                    normsUsed[i] = nt.ToString();
-                    reference[i] = "exact solution";
-                }
-
-                // experimental convergence
-                var iExperimental = NoOfFields.ForLoop(i => i).Where(i => exactS[i] == null).ToArray();
-                if(iExperimental.Length > 0) {
-                    if(NoOfMeshes < 3)
-                        throw new ArgumentException("At least three meshes required for convergence if finest solution is assumed to be exact (experimental convergence); no exact solution available for field(s) " + iExperimental.Select(i => "'" + expectedRegressionModels[i].FieldName + "'").ToConcatString("", ", ", "") + ".");
-
-                    var solutionOnDifferentResolutions = NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)iExperimental.Select(i => fields[k][i]).ToArray()).ToList();
-                    var ntS = DGFieldComparison.ResolveAutomatic(solutionOnDifferentResolutions, iExperimental.Select(i => expectedRegressionModels[i].normType).ToArray(), out _);
-
-                    DGFieldComparison.ComputeErrors(solutionOnDifferentResolutions, out var h_exp, out var DOFs_exp, out var errorS_exp, ntS);
-
-                    for(int j = 0; j < iExperimental.Length; j++) {
-                        int i = iExperimental[j];
-                        string name = expectedRegressionModels[i].FieldName;
-                        hS[i] = h_exp;
-                        DOFs[i] = DOFs_exp[name];
-                        errorS[i] = errorS_exp[name];
-                        normsUsed[i] = ntS[j].ToString();
-                        reference[i] = "finest mesh";
-                    }
-                }
+                double[][] hS = results.Select(r => r.h).ToArray();
+                long[][] DOFs = results.Select(r => r.DOFs).ToArray();
+                double[][] errorS = results.Select(r => r.Error).ToArray();
+                string[] normsUsed = results.Select(r => r.NormUsed.ToString()).ToArray();
+                string[] reference = results.Select(r => r.ReferenceDescription).ToArray();
 
                 for(int i = 0; i < NoOfFields; i++) {
                     var ttt = expectedRegressionModels[i];
