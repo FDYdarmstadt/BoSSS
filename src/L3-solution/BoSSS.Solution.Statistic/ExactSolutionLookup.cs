@@ -30,7 +30,8 @@ namespace BoSSS.Solution.Statistic {
         /// for conventional DG fields it is to be called with `null`.
         /// For XDG fields, the key `field#species` takes precedence over the key `field`,
         /// which applies to all species (same rule as the `GetValueOrDefault` extensions of AppControlExtensions, and as `AppControl.ExactSolutions` is filled by the XNSE solvers).
-        /// A species without an entry (e.g. the solid species of an immersed boundary) is excluded from the comparison: the function returns null for it;
+        /// The exact solution is used as soon as it is specified for **any** species; for a species without an entry (e.g. the solid species of an immersed boundary,
+        /// which is not solved for), the returned function yields null, which means: the exact solution there is 0.0 by convention, see <see cref="DGField_Norms.ErrorAgainstExact"/>.
         /// null is returned only if no species has an entry.
         /// </returns>
         public static Func<string, ScalarFunction> TryGetExactSolution(this AppControl ctrl, DGField f, double time) {
@@ -66,7 +67,7 @@ namespace BoSSS.Solution.Statistic {
 
             return delegate (string spc) {
                 if(!data.TryGetValue(spc ?? "", out var d))
-                    return null; // species without exact solution (e.g. a solid species): excluded from the comparison
+                    return null; // no entry for this species: exact solution is 0.0 by convention, see DGField_Norms.ErrorAgainstExact
                 return (MultidimensionalArray input, MultidimensionalArray output) => d(input, time, output);
             };
         }

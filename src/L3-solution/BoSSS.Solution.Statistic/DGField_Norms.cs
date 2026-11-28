@@ -618,7 +618,9 @@ namespace BoSSS.Solution.Statistic {
         /// </summary>
         /// <param name="f">numerical solution</param>
         /// <param name="exactSolution">
-        /// exact solution: for conventional DG fields, called with `null`; for XDG fields, called with each species name; species for which it returns null are excluded from the error (and from the mean value).
+        /// exact solution: for conventional DG fields, called with `null`; for XDG fields, called with each species name;
+        /// if it returns null for a species, the exact solution in that species is 0.0 by convention (e.g. a solid species which is not solved for);
+        /// such a species contributes to the error, but not to the mean value (<see cref="NormType.L2noMean"/>), since a free constant only exists where the solution is specified.
         /// </param>
         /// <param name="normType">
         /// only the norm is relevant, not the method (embedded/approximate): <see cref="NormType.L2"/> or <see cref="NormType.L2noMean"/> (and their explicit variants);
@@ -644,19 +646,18 @@ namespace BoSSS.Solution.Statistic {
                 }
 
                 int quadOrder = (quadratureOrder > 0) ? quadratureOrder : f.Basis.Degree * 3 + 3;
-                var parts = new List<(ConventionalDGField fld, ScalarFunction exact, ICompositeQuadRule<QuadRule> rule)>();
+                var parts = new List<(ConventionalDGField fld, ScalarFunction exact, ICompositeQuadRule<QuadRule> rule, bool specified)>();
                 if(f is XDGField xf) {
                     var trk = xf.Basis.Tracker;
                     var schemeHelper = trk.GetXDGSpaceMetrics(trk.SpeciesIdS.ToArray(), quadOrder).XQuadSchemeHelper;
                     foreach(var spc in trk.SpeciesNames) {
-                        var exact_spc = exactSolution(spc);
-                        if(exact_spc == null)
-                            continue; // species without exact solution (e.g. solid): excluded
                         var rule = schemeHelper.GetVolumeQuadScheme(trk.GetSpeciesId(spc)).SaveCompile(xf.GridDat, quadOrder);
-                        parts.Add((xf.GetSpeciesShadowField(spc), exact_spc, rule));
+                        var ex_spc = exactSolution(spc);
+                        bool specified = ex_spc != null;
+                        parts.Add((xf.GetSpeciesShadowField(spc), ex_spc ?? ((MultidimensionalArray X, MultidimensionalArray O) => O.Clear()), rule, specified));
                     }
                 } else if(f is ConventionalDGField cf) {
-                    parts.Add((cf, exactSolution(null), ((CellQuadratureScheme)null).SaveCompile(cf.GridDat, quadOrder)));
+                    parts.Add((cf, exactSolution(null), ((CellQuadratureScheme)null).SaveCompile(cf.GridDat, quadOrder), true));
                 } else {
                     throw new NotSupportedException($"Error against exact solution: DG field type {f.GetType()} not supported.");
                 }
@@ -664,7 +665,7 @@ namespace BoSSS.Solution.Statistic {
                 double errPow2 = 0, Int = 0, Vol = 0;
                 foreach(var part in parts) {
                     errPow2 += part.fld.LxError(part.exact, (double[] X, double a, double b) => (a - b).Pow2(), part.rule);
-                    if(IgnoreMeanValue) {
+                    if(IgnoreMeanValue && part.specified) { // species without specified exact solution do not take part in the mean value
                         Int += part.fld.LxError(part.exact, (double[] X, double a, double b) => (a - b), part.rule);
                         Vol += part.fld.LxError((ScalarFunction)null, (double[] X, double a, double b) => 1.0, part.rule);
                     }
