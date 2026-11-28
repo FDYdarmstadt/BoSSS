@@ -618,7 +618,7 @@ namespace BoSSS.Solution.Statistic {
         /// </summary>
         /// <param name="f">numerical solution</param>
         /// <param name="exactSolution">
-        /// exact solution: for conventional DG fields, called with `null`; for XDG fields, called with each species name.
+        /// exact solution: for conventional DG fields, called with `null`; for XDG fields, called with each species name; species for which it returns null are excluded from the error (and from the mean value).
         /// </param>
         /// <param name="normType">
         /// only the norm is relevant, not the method (embedded/approximate): <see cref="NormType.L2"/> or <see cref="NormType.L2noMean"/> (and their explicit variants);
@@ -649,8 +649,11 @@ namespace BoSSS.Solution.Statistic {
                     var trk = xf.Basis.Tracker;
                     var schemeHelper = trk.GetXDGSpaceMetrics(trk.SpeciesIdS.ToArray(), quadOrder).XQuadSchemeHelper;
                     foreach(var spc in trk.SpeciesNames) {
+                        var exact_spc = exactSolution(spc);
+                        if(exact_spc == null)
+                            continue; // species without exact solution (e.g. solid): excluded
                         var rule = schemeHelper.GetVolumeQuadScheme(trk.GetSpeciesId(spc)).SaveCompile(xf.GridDat, quadOrder);
-                        parts.Add((xf.GetSpeciesShadowField(spc), exactSolution(spc), rule));
+                        parts.Add((xf.GetSpeciesShadowField(spc), exact_spc, rule));
                     }
                 } else if(f is ConventionalDGField cf) {
                     parts.Add((cf, exactSolution(null), ((CellQuadratureScheme)null).SaveCompile(cf.GridDat, quadOrder)));

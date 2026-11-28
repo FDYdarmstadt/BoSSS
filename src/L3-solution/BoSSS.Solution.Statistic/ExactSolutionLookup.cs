@@ -28,8 +28,10 @@ namespace BoSSS.Solution.Statistic {
         /// <returns>
         /// null, if no exact solution is available. Otherwise, a function which maps a species name to the exact solution in that species;
         /// for conventional DG fields it is to be called with `null`.
-        /// For XDG fields, an entry is required for **every** species: the key `field#species` takes precedence over the key `field`,
+        /// For XDG fields, the key `field#species` takes precedence over the key `field`,
         /// which applies to all species (same rule as the `GetValueOrDefault` extensions of AppControlExtensions, and as `AppControl.ExactSolutions` is filled by the XNSE solvers).
+        /// A species without an entry (e.g. the solid species of an immersed boundary) is excluded from the comparison: the function returns null for it;
+        /// null is returned only if no species has an entry.
         /// </returns>
         public static Func<string, ScalarFunction> TryGetExactSolution(this AppControl ctrl, DGField f, double time) {
             if(ctrl == null)
@@ -56,13 +58,15 @@ namespace BoSSS.Solution.Statistic {
             var data = new Dictionary<string, ScalarFunctionTimeDep>();
             foreach(var spc in spcS) {
                 var d = Lookup(spc);
-                if(d == null)
-                    return null;
-                data[spc ?? ""] = d;
+                if(d != null)
+                    data[spc ?? ""] = d;
             }
+            if(data.Count <= 0)
+                return null;
 
             return delegate (string spc) {
-                var d = data[spc ?? ""];
+                if(!data.TryGetValue(spc ?? "", out var d))
+                    return null; // species without exact solution (e.g. a solid species): excluded from the comparison
                 return (MultidimensionalArray input, MultidimensionalArray output) => d(input, time, output);
             };
         }

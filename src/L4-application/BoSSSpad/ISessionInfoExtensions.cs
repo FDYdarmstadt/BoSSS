@@ -1634,25 +1634,12 @@ namespace BoSSS.Foundation.IO {
         /// <paramref name="fieldName"/>.
         /// </returns>
         public static int GetDOF(this ISessionInfo session, string fieldName) {
-
-            int cellCount = session.Timesteps.First().Grid.NumberOfCells;
-            int order = session.GetOrder(fieldName);
             var targetfield = session.Timesteps.First().Fields.Find(fieldName);
-
-            int dofPerCell = 1;
-            int D = session.Timesteps.First().Grid.SpatialDimension;
-            int faculty = 1;
-            for (int d = 1; d <= D; d++) {
-                dofPerCell *= (order + d);
-                faculty *= d;
+            if (targetfield == null) {
+                throw new Exception(String.Format(
+                    "Could not find field {0} in the given session", fieldName));
             }
-            dofPerCell = dofPerCell / faculty;
-
-            if (targetfield is XDGField) {
-                // the XDG field knows its level-set tracker, i.e. the cut cells (and species) it really lives on
-                return (int)SpatialConvergenceAnalysis.GetDOFs(targetfield);
-            }
-            return dofPerCell * cellCount;
+            return (int)SpatialConvergenceAnalysis.GetDOFs(targetfield);
         }
 
         /// <summary>
