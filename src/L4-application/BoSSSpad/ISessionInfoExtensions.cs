@@ -1147,7 +1147,8 @@ namespace BoSSS.Foundation.IO {
         /// given <paramref name="sessions"/> by computing the errors with
         /// respect to the solution on the finest corresponding grid by making
         /// use of
-        /// <see cref="BoSSS.Solution.Statistic.DGFieldComparison.ComputeErrors(IList{IEnumerable{DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]}, NormType)"/>.
+        /// <see cref="ITimestepInfoExtensions.ToEstimatedGridConvergenceData(IEnumerable{ITimestepInfo}, string, bool, NormType, string[])"/>
+        /// (which uses the engine <see cref="BoSSS.Solution.Statistic.SpatialConvergenceAnalysis"/>).
         /// The result is then grouped according to the polynomial degree of
         /// field <paramref name="fieldName"/>.
         /// </summary>
@@ -1165,6 +1166,9 @@ namespace BoSSS.Foundation.IO {
         /// <param name="normType">
         /// H1, L2, etc.
         /// </param>
+        /// <param name="species">
+        /// XDG fields only: species taking part in the error, null: automatic selection.
+        /// </param>
         /// <returns>
         /// A data set containing information about the grid resolution and the
         /// corresponding errors with respect to the finest corresponding grid,
@@ -1173,11 +1177,11 @@ namespace BoSSS.Foundation.IO {
         /// estimated error of zero (by definition) and is thus excluded from
         /// the result.
         /// </returns>
-        public static Plot2Ddata ToEstimatedGridConvergenceData(this IEnumerable<ISessionInfo> sessions, string fieldName, bool xAxis_Is_hOrDof = true, NormType normType = NormType.L2_approximate) {
+        public static Plot2Ddata ToEstimatedGridConvergenceData(this IEnumerable<ISessionInfo> sessions, string fieldName, bool xAxis_Is_hOrDof = true, NormType normType = NormType.L2_approximate, string[] species = null) {
             ISessionInfo[] _session = sessions.ToArray();
             ITimestepInfo[] _timesteps = sessions.Select(s => s.Timesteps.Last()).ToArray();
             //Debugger.Launch();
-            return _timesteps.ToEstimatedGridConvergenceData(fieldName, xAxis_Is_hOrDof, normType);
+            return _timesteps.ToEstimatedGridConvergenceData(fieldName, xAxis_Is_hOrDof, normType, species);
         }
 
         /// <summary>
