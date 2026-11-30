@@ -214,6 +214,9 @@ namespace BoSSS.Solution.Statistic {
         /// <param name="normTypes">
         /// norm selection for eacjh field; index correlates with second index into <paramref name="__fields"/>
         /// </param>
+        /// <param name="species">
+        /// optional, XDG fields only: for each field (index correlates with the inner enumeration of <paramref name="__fields"/>), the names of the species which take part in the norm (error and mean value); null: all species
+        /// </param>
         /// <param name="GridRes">
         /// On exit, the resolution of the different grids.
         /// </param>
@@ -227,38 +230,38 @@ namespace BoSSS.Solution.Statistic {
         /// (for each field specified in <paramref name="__fields"/>).
         /// </param>
         public static void ComputeErrors(IList<IEnumerable<DGField>> __fields, NormType[] normTypes,
-            out double[] GridRes, out Dictionary<string, long[]> __DOFs, out Dictionary<string, double[]> Errors) {
+            out double[] GridRes, out Dictionary<string, long[]> __DOFs, out Dictionary<string, double[]> Errors, string[][] species = null) {
 
             
 
 
-            ComputeErrors(normTypes.Select(nt => NormFactory(nt)).ToArray(), __fields, out GridRes, out __DOFs, out Errors);
+            ComputeErrors(normTypes.Select((nt, i) => NormFactory(nt, species?[i])).ToArray(), __fields, out GridRes, out __DOFs, out Errors);
         }
 
         // Note: the distance functions dispatch DG/XDG, see `DGField_Norms.L2Distance(DGField, DGField, bool)` and `DGField_Norms.H1Distance(DGField, DGField)`.
 
-        static double DistFunc_L2nomean(DGField coarse, DGField fine) {
-            return coarse.L2Distance(fine, IgnoreMeanValue: true);
+        static double DistFunc_L2nomean(DGField coarse, DGField fine, string[] species) {
+            return coarse.L2Distance(fine, IgnoreMeanValue: true, species: species);
         }
 
-        static double DistFunc_L2(DGField coarse, DGField fine) {
-            return coarse.L2Distance(fine);
+        static double DistFunc_L2(DGField coarse, DGField fine, string[] species) {
+            return coarse.L2Distance(fine, species: species);
         }
 
-        static double DistFunc_H1(DGField coarse, DGField fine) {
-            return coarse.H1Distance(fine);
+        static double DistFunc_H1(DGField coarse, DGField fine, string[] species) {
+            return coarse.H1Distance(fine, species);
         }
 
-        static Func<DGField, DGField, double> NormFactory(NormType nt) {
+        static Func<DGField, DGField, double> NormFactory(NormType nt, string[] species = null) {
             switch (nt) {
                 case NormType.H1_approximate:
-                    return DistFunc_H1;
+                    return (c, f) => DistFunc_H1(c, f, species);
 
                 case NormType.L2_approximate:
-                    return DistFunc_L2;
+                    return (c, f) => DistFunc_L2(c, f, species);
 
                 case NormType.L2noMean_approximate:
-                    return DistFunc_L2nomean;
+                    return (c, f) => DistFunc_L2nomean(c, f, species);
 
                 default:
                     throw new ArgumentOutOfRangeException();

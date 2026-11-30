@@ -49,6 +49,14 @@ namespace BoSSS.Solution.Statistic {
         /// (Tests whose reference values were established with another order can set it explicitly.)
         /// </summary>
         public int ExactErrorQuadratureOrder = -1;
+
+        /// <summary>
+        /// Optional restriction of the XDG fields to a subset of the species (names, e.g. `"A"`, `"B"`), which take part in the error and in the mean value of L2noMean;
+        /// applies to all methods (exact solution, embedded, approximate), see <see cref="SpatialConvergenceAnalysis.SelectSpecies"/>.
+        /// If null (default), the selection is automatic: species in which the field is identically zero and for which no exact solution is specified
+        /// (e.g. the solid of an immersed boundary) are left out, with a warning.
+        /// </summary>
+        public string[] Species = null;
     }
 
     /// <summary>
@@ -151,7 +159,7 @@ namespace BoSSS.Solution.Statistic {
                 var results = SpatialConvergenceAnalysis.Compute(
                     NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)fields[k]).ToList(),
                     expectedRegressionModels.Select(m => m.normType).ToArray(),
-                    exactS, options.ExactErrorQuadratureOrder);
+                    exactS, options.ExactErrorQuadratureOrder, options.Species);
 
                 double[][] hS = results.Select(r => r.h).ToArray();
                 long[][] DOFs = results.Select(r => r.DOFs).ToArray();

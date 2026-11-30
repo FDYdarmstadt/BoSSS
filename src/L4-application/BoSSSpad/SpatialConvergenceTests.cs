@@ -16,7 +16,7 @@ using System.Linq;
 namespace BoSSS.Application.BoSSSpad {
 
     /// <summary>
-    /// Tests for <see cref="SpatialConvergenceExtensions.SpatialConvergence(System.Collections.Generic.IEnumerable{ISessionInfo}, bool, string[], NormType[], bool, bool, Func{ISessionInfo, ITimestepInfo})"/>
+    /// Tests for <see cref="SpatialConvergenceExtensions.SpatialConvergence(System.Collections.Generic.IEnumerable{ISessionInfo}, bool, string[], NormType[], bool, bool, Func{ISessionInfo, ITimestepInfo}, string[])"/>
     /// (project `.agent/kummer/spatial-convergence-refact`, Milestone 5), on a small Poisson study (<see cref="SipPoissonMain"/>) in a temporary database.
     /// </summary>
     [TestFixture]

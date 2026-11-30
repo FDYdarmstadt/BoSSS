@@ -110,9 +110,13 @@ namespace BoSSS.Solution.Statistic {
         /// <param name="ntS">
         /// Selection of the appropriate norm for the respective field; 
         /// </param>
+        /// <param name="species">
+        /// optional, XDG fields only: for each field (index correlates with the inner enumeration of <paramref name="fields"/>), the names of the species which take part in the norm
+        /// (error and mean value), identical for all methods (embedded, approximate); null: all species
+        /// </param>
         public static void ComputeErrors(IList<IEnumerable<DGField>> fields,
             out double[] GridRes, out Dictionary<string, long[]> __DOFs, out Dictionary<string, double[]> Errors,
-            NormType[] ntS) {
+            NormType[] ntS, string[][] species = null) {
             using (var tr = new FuncTrace()) {
                 tr.Info($"ComputeErrors {fields[0].Select(f => f.Identification).ToConcatString("", ", ", "")} in norms {ntS.ToConcatString("", ",", "")}...");
                 ntS = ResolveAutomatic(fields, ntS, out _);
@@ -152,14 +156,15 @@ namespace BoSSS.Solution.Statistic {
                             fields_ns.Add(Select(ff, ns));
                         }
                         var nts_ns = Select(ntS, ns);
+                        var species_ns = (species != null) ? Select(species, ns) : null;
 
                         Dictionary<string, long[]> __DOFs_ns;
                         Dictionary<string, double[]> Errors_ns;
 
                         if (embedded)
-                            DGFieldComparisonEmbedded.ComputeErrors(fields_ns, nts_ns, out _GridRes, out __DOFs_ns, out Errors_ns);
+                            DGFieldComparisonEmbedded.ComputeErrors(fields_ns, nts_ns, out _GridRes, out __DOFs_ns, out Errors_ns, species: species_ns);
                         else
-                            DGFieldComparisonNonEmb.ComputeErrors(fields_ns, nts_ns, out _GridRes, out __DOFs_ns, out Errors_ns);
+                            DGFieldComparisonNonEmb.ComputeErrors(fields_ns, nts_ns, out _GridRes, out __DOFs_ns, out Errors_ns, species: species_ns);
 
 
 

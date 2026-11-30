@@ -1,4 +1,5 @@
 using BoSSS.Foundation;
+using BoSSS.Foundation.XDG;
 using ilPSP;
 using ilPSP.Tracing;
 using System;
@@ -99,6 +100,93 @@ namespace BoSSS.Solution.Statistic {
             return (f is ConventionalDGField) ? (long)f.Mapping.TotalLength : (long)f.Mapping.GetTotalNoOfDOFs();
         }
 
+
+        /// <summary>
+        /// Selects, for each XDG field, the species which take part in the error (and in the mean value of <see cref="NormType.L2noMean"/>);
+        /// the same selection applies to the exact-solution, the embedded and the approximate comparison, so that all methods are consistent.
+        /// </summary>
+        /// <param name="fields">
+        /// `fields[k][i]` is field `i` on mesh `k`
+        /// </param>
+        /// <param name="exactSolutions">optional, see <see cref="Compute"/></param>
+        /// <param name="species">
+        /// - if given: these species are used for all XDG fields; it is an error if a species does not exist in a tracker;
+        /// - if null: the species are selected automatically: a species takes part if the field is not identically zero in that species on at least one mesh,
+        ///   or if an exact solution is specified for it.
+        ///   A species which is not solved for (e.g. the solid of an immersed boundary, where the field is zero and no exact solution exists)
+        ///   is left out, since otherwise its volume enters the mean value of the L2noMean norm and the free constant of, e.g., the pressure is not removed correctly.
+        ///   A **warning** is issued whenever a species is left out.
+        /// </param>
+        /// <returns>
+        /// for each field: the species names, or null for conventional DG fields
+        /// </returns>
+        public static string[][] SelectSpecies(DGField[][] fields, Func<string, ScalarFunction>[][] exactSolutions, string[] species) {
+            using(var tr = new FuncTrace()) {
+                int NoOfMeshes = fields.Length;
+                int NoOfFields = fields[0].Length;
+                var ret = new string[NoOfFields][];
+
+                for(int i = 0; i < NoOfFields; i++) {
+                    if(!fields.Any(ff => ff[i] is XDGField))
+                        continue;
+                    if(!fields.All(ff => ff[i] is XDGField))
+                        throw new ArgumentException($"Field '{fields[0][i].Identification}' is an XDG field on some meshes, but not on all.");
+                    var xfields = fields.Select(ff => (XDGField)ff[i]).ToArray();
+                    string name = xfields[0].Identification;
+                    var allSpecies = xfields[0].Basis.Tracker.SpeciesNames.ToArray();
+
+                    if(species != null) {
+                        foreach(var xf in xfields) {
+                            var missing = species.Where(spc => !xf.Basis.Tracker.SpeciesNames.Contains(spc)).ToArray();
+                            if(missing.Length > 0)
+                                throw new ArgumentException($"Species {missing.Select(s => "'" + s + "'").ToConcatString("", ", ", "")} not present in field '{name}' (species: {xf.Basis.Tracker.SpeciesNames.ToConcatString("", ", ", "")}).");
+                        }
+                        ret[i] = species.ToArray();
+                        continue;
+                    }
+
+                    // automatic selection
+                    var active = new List<string>();
+                    foreach(string spc in allSpecies) {
+                        bool isActive = false;
+
+                        var ex = exactSolutions?[i];
+                        if(ex != null && ex.Any(e => e != null && e(spc) != null))
+                            isActive = true;
+
+                        if(!isActive) {
+                            foreach(var xf in xfields) {
+                                var trk = xf.Basis.Tracker;
+                                if(!trk.SpeciesNames.Contains(spc))
+                                    continue;
+                                double nrm = xf.L2NormSpecies(trk.GetSpeciesId(spc)); // collective
+                                double nrmMax = trk.SpeciesIdS.Max(id => xf.L2NormSpecies(id));
+                                if(nrm > 1e-12 * nrmMax) {
+                                    isActive = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if(isActive)
+                            active.Add(spc);
+                    }
+
+                    if(active.Count == 0) // field is zero everywhere: nothing to select
+                        active.AddRange(allSpecies);
+
+                    var left = allSpecies.Where(spc => !active.Contains(spc)).ToArray();
+                    if(left.Length > 0) {
+                        string msg = $"WARNING: spatial convergence of field '{name}': automatic species selection, species {left.Select(s => "'" + s + "'").ToConcatString("", ", ", "")} left out of the comparison "
+                            + $"(neither the error nor the mean value of the L2noMean norm), because the field is identically zero there and no exact solution is specified; "
+                            + $"species taking part: {active.Select(s => "'" + s + "'").ToConcatString("", ", ", "")}. Specify the species explicitly (option `Species`/`species`) to override this.";
+                        tr.Info(msg); // the console output is done below, tr.Warning would print the message twice
+                        Console.WriteLine(msg);
+                    }
+                    ret[i] = active.ToArray();
+                }
+                return ret;
+            }
+        }
         /// <summary>
         /// Computes the errors of a set of fields on a sequence of meshes.
         /// </summary>
@@ -114,9 +202,13 @@ namespace BoSSS.Solution.Statistic {
         /// <param name="exactErrorQuadratureOrder">
         /// quadrature order for the error against the exact solution, see <see cref="DGField_Norms.ErrorAgainstExact"/>; negative: default
         /// </param>
+        /// <param name="species">
+        /// XDG fields only: names of the species which take part in the error and in the mean value of L2noMean; applies to all methods (exact solution, embedded, approximate).
+        /// If null, the selection is automatic, see <see cref="SelectSpecies"/>, and a warning is issued if species are left out.
+        /// </param>
         /// <returns>one result for each field</returns>
         public static SpatialConvergenceResult[] Compute(IList<IEnumerable<DGField>> fields, NormType[] norms,
-            Func<string, ScalarFunction>[][] exactSolutions = null, int exactErrorQuadratureOrder = -1) {
+            Func<string, ScalarFunction>[][] exactSolutions = null, int exactErrorQuadratureOrder = -1, string[] species = null) {
             using(var tr = new FuncTrace()) {
                 int NoOfMeshes = fields.Count;
                 var fieldsArr = fields.Select(ff => ff.ToArray()).ToArray();
@@ -132,6 +224,8 @@ namespace BoSSS.Solution.Statistic {
                 }
 
                 var ret = new SpatialConvergenceResult[NoOfFields];
+
+                string[][] speciesPerField = SelectSpecies(fieldsArr, exactSolutions, species);
 
                 // reference: exact solution or finest mesh
                 bool UseExact(int i) {
@@ -156,7 +250,7 @@ namespace BoSSS.Solution.Statistic {
                         ExactReference = true,
                         h = NoOfMeshes.ForLoop(k => MeshSize(fieldsArr[k][ii])),
                         DOFs = NoOfMeshes.ForLoop(k => GetDOFs(fieldsArr[k][ii])),
-                        Error = NoOfMeshes.ForLoop(k => fieldsArr[k][ii].ErrorAgainstExact(ex[k], nt, exactErrorQuadratureOrder))
+                        Error = NoOfMeshes.ForLoop(k => fieldsArr[k][ii].ErrorAgainstExact(ex[k], nt, exactErrorQuadratureOrder, speciesPerField[ii]))
                     };
                 }
 
@@ -168,7 +262,7 @@ namespace BoSSS.Solution.Statistic {
 
                     var subset = NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)iExp.Select(i => fieldsArr[k][i]).ToArray()).ToList();
                     var ntS = DGFieldComparison.ResolveAutomatic(subset, iExp.Select(i => norms[i]).ToArray(), out _);
-                    DGFieldComparison.ComputeErrors(subset, out var h, out var dofs, out var errs, ntS);
+                    DGFieldComparison.ComputeErrors(subset, out var h, out var dofs, out var errs, ntS, iExp.Select(i => speciesPerField[i]).ToArray());
 
                     for(int j = 0; j < iExp.Length; j++) {
                         int i = iExp[j];

@@ -236,14 +236,17 @@ namespace BoSSS.Solution.Statistic {
         /// if true, the mean value (mean over entire domain) will be subtracted - this mainly useful for comparing pressures;
         /// for XDG fields, one mean value over all species is subtracted.
         /// </param>
+        /// <param name="species">
+        /// XDG fields only (ignored for conventional DG fields): names of the species which take part in the comparison (error and mean value); null: all species
+        /// </param>
         /// <remarks>
         /// driver routine for DG and XDG variations, see
         /// <see cref="L2Distance(XDGField, XDGField, string[], bool)"/> and <see cref="L2Distance(ConventionalDGField, ConventionalDGField, bool, CellQuadratureScheme)"/>.
         /// </remarks>
-        static public double L2Distance(this DGField A, DGField B, bool IgnoreMeanValue = false) {
+        static public double L2Distance(this DGField A, DGField B, bool IgnoreMeanValue = false, string[] species = null) {
 
             if(A is XDGField xa && B is XDGField xb) {
-                return xa.L2Distance(xb, null, IgnoreMeanValue);
+                return xa.L2Distance(xb, species, IgnoreMeanValue);
             } else if(A is ConventionalDGField da && B is ConventionalDGField db) {
                 return da.L2Distance(db, IgnoreMeanValue);
             } else {
@@ -256,13 +259,18 @@ namespace BoSSS.Solution.Statistic {
         /// Approximate H1 distance (difference in the H1 norm) between two DG fields; this also supports DG fields on different meshes,
         /// it could be used for convergence studies.
         /// </summary>
+        /// <param name="A"></param>
+        /// <param name="B"></param>
+        /// <param name="species">
+        /// XDG fields only (ignored for conventional DG fields): names of the species which take part in the comparison; null: all species
+        /// </param>
         /// <remarks>
         /// driver routine for DG and XDG variations, see
         /// <see cref="H1Distance(XDGField, XDGField, string[])"/> and <see cref="H1Distance(ConventionalDGField, ConventionalDGField, CellQuadratureScheme)"/>.
         /// </remarks>
-        static public double H1Distance(this DGField A, DGField B) {
+        static public double H1Distance(this DGField A, DGField B, string[] species = null) {
             if(A is XDGField xa && B is XDGField xb) {
-                return xa.H1Distance(xb, null);
+                return xa.H1Distance(xb, species);
             } else if(A is ConventionalDGField da && B is ConventionalDGField db) {
                 return da.H1Distance(db);
             } else {
@@ -482,22 +490,54 @@ namespace BoSSS.Solution.Statistic {
             return Acc.Sqrt();
         }
 
+        /// <summary>
+        /// Translates species names into species ids.
+        /// </summary>
+        /// <param name="trk"></param>
+        /// <param name="species">names of species; null: all species of the tracker</param>
+        static SpeciesId[] SelectSpecies(LevelSetTracker trk, string[] species) {
+            if(species == null)
+                return trk.SpeciesIdS.ToArray();
+            foreach(string spc in species) {
+                if(!trk.SpeciesNames.Contains(spc))
+                    throw new ArgumentException($"Species '{spc}' is not present in the level-set tracker (species: {trk.SpeciesNames.ToConcatString("", ",", "")}).");
+            }
+            return species.Select(spc => trk.GetSpeciesId(spc)).ToArray();
+        }
+
+        /// <summary>
+        /// Canonical L2 norm of an XDG field, restricted to a subset of the species:
+        /// square root of the sum of the squared L2 norms (<see cref="XDGField.L2NormSpecies(SpeciesId, CellMask)"/>) of the selected species.
+        /// </summary>
+        /// <param name="A"></param>
+        /// <param name="species">names of the species; null: all species</param>
+        /// <param name="mask">optional restriction of the domain</param>
+        static public double L2NormSpeciesSubset(this XDGField A, string[] species, CellMask mask = null) {
+            if(species == null)
+                return A.L2NormAllSpecies(mask);
+            double Acc = 0;
+            foreach(var spc in SelectSpecies(A.Basis.Tracker, species))
+                Acc += A.L2NormSpecies(spc, mask).Pow2();
+            return Math.Sqrt(Acc);
+        }
+
         // =====================================================================================================================
         // Norms of a single field (used by the "embedded" comparison, where the difference field lives in the DG/XDG space of the fine mesh)
         // =====================================================================================================================
 
         /// <summary>
         /// Approximate H1 norm (aka. Sobolev norm) of a DG field;
-        /// for XDG fields, see <see cref="H1NormAllSpecies(XDGField, CellMask)"/>.
+        /// for XDG fields, see <see cref="H1NormAllSpecies(XDGField, CellMask, string[])"/>.
         /// </summary>
         /// <param name="A"></param>
         /// <param name="mask">
         /// optional restriction of the domain
         /// </param>
+        /// <param name="species">XDG fields only: names of the species which take part; null: all species</param>
         /// <returns></returns>
-        static public double H1Norm(this DGField A, CellMask mask = null) {
+        static public double H1Norm(this DGField A, CellMask mask = null, string[] species = null) {
             if(A is XDGField xA)
-                return xA.H1NormAllSpecies(mask);
+                return xA.H1NormAllSpecies(mask, species);
 
             int D = A.GridDat.SpatialDimension;
 
@@ -522,14 +562,14 @@ namespace BoSSS.Solution.Statistic {
         /// where the derivatives are computed cell-wise (broken gradient, <see cref="XDGField.Derivative(double, DGField, int, CellMask)"/>) and
         /// all L2 norms are evaluated with the cut-cell mass matrix (<see cref="XDGField.L2NormSpecies(SpeciesId, CellMask)"/>).
         /// </summary>
-        static public double H1NormAllSpecies(this XDGField A, CellMask mask = null) {
+        static public double H1NormAllSpecies(this XDGField A, CellMask mask = null, string[] species = null) {
             int D = A.GridDat.SpatialDimension;
 
-            double Acc = A.L2NormAllSpecies(mask).Pow2();
+            double Acc = A.L2NormSpeciesSubset(species, mask).Pow2();
             for(int d = 0; d < D; d++) {
                 var dA_dd = new XDGField(A.Basis);
                 dA_dd.Derivative(1.0, A, d, mask);
-                Acc += dA_dd.L2NormAllSpecies(mask).Pow2();
+                Acc += dA_dd.L2NormSpeciesSubset(species, mask).Pow2();
             }
             return Acc.Sqrt();
         }
@@ -542,11 +582,11 @@ namespace BoSSS.Solution.Statistic {
         /// \[
         ///   \left| f -  \langle f \rangle \right|^2 = \left| f \right|^2 - \langle f \rangle^2 | \Omega |
         /// \]
-        /// For XDG fields, see <see cref="L2NormAllSpecies_IgnoreMean(XDGField, CellMask)"/>.
+        /// For XDG fields, see <see cref="L2NormAllSpecies_IgnoreMean(XDGField, CellMask, string[])"/>.
         /// </summary>
-        static public double L2Norm_IgnoreMean(this DGField A, CellMask domain = null) {
+        static public double L2Norm_IgnoreMean(this DGField A, CellMask domain = null, string[] species = null) {
             if(A is XDGField xA)
-                return xA.L2NormAllSpecies_IgnoreMean(domain);
+                return xA.L2NormAllSpecies_IgnoreMean(domain, species);
 
             if(domain == null)
                 domain = CellMask.GetFullMask(A.GridDat);
@@ -580,7 +620,7 @@ namespace BoSSS.Solution.Statistic {
         /// The L2 norms are the canonical XDG norms (cut-cell mass matrix, <see cref="XDGField.L2NormSpecies(SpeciesId, CellMask)"/>);
         /// the integrals and volumes are evaluated with the cut-cell quadrature of the same order as the mass matrix.
         /// </summary>
-        static public double L2NormAllSpecies_IgnoreMean(this XDGField A, CellMask domain = null) {
+        static public double L2NormAllSpecies_IgnoreMean(this XDGField A, CellMask domain = null, string[] species = null) {
             using(var tr = new FuncTrace()) {
                 var trk = A.Basis.Tracker;
                 int deg = A.Basis.Degree;
@@ -589,7 +629,7 @@ namespace BoSSS.Solution.Statistic {
                 var AvailOrders = trk.GetCachedOrders().Where(order => order >= Math.Max(2 * deg, 1));
                 int order = AvailOrders.Any() ? AvailOrders.Min() : 2 * deg;
 
-                var SpcIds = trk.SpeciesIdS.ToArray();
+                var SpcIds = SelectSpecies(trk, species);
                 var schemeHelper = trk.GetXDGSpaceMetrics(SpcIds, order).XQuadSchemeHelper;
 
                 double normPow2 = 0, Int = 0, Vol = 0;
@@ -619,8 +659,12 @@ namespace BoSSS.Solution.Statistic {
         /// <param name="f">numerical solution</param>
         /// <param name="exactSolution">
         /// exact solution: for conventional DG fields, called with `null`; for XDG fields, called with each species name;
-        /// if it returns null for a species, the exact solution in that species is 0.0 by convention (e.g. a solid species which is not solved for);
-        /// such a species contributes to the error, but not to the mean value (<see cref="NormType.L2noMean"/>), since a free constant only exists where the solution is specified.
+        /// if it returns null for a species, the exact solution in that species is 0.0 by convention (e.g. a solid species which is not solved for).
+        /// </param>
+        /// <param name="species">
+        /// XDG fields only: names of the species which take part, i.e. which contribute to the error and to the mean value (<see cref="NormType.L2noMean"/>); null: all species.
+        /// A species which is not solved for (e.g. a solid) should usually not take part, otherwise its volume dilutes the mean value
+        /// (the species selection for convergence studies is done in <see cref="SpatialConvergenceAnalysis.SelectSpecies"/>).
         /// </param>
         /// <param name="normType">
         /// only the norm is relevant, not the method (embedded/approximate): <see cref="NormType.L2"/> or <see cref="NormType.L2noMean"/> (and their explicit variants);
@@ -629,7 +673,7 @@ namespace BoSSS.Solution.Statistic {
         /// <param name="quadratureOrder">
         /// quadrature order; if not positive (default), 3 times the polynomial degree of <paramref name="f"/> plus 3 is used
         /// </param>
-        static public double ErrorAgainstExact(this DGField f, Func<string, ScalarFunction> exactSolution, NormType normType, int quadratureOrder = -1) {
+        static public double ErrorAgainstExact(this DGField f, Func<string, ScalarFunction> exactSolution, NormType normType, int quadratureOrder = -1, string[] species = null) {
             using(var tr = new FuncTrace()) {
                 bool IgnoreMeanValue;
                 switch(normType) {
@@ -646,18 +690,19 @@ namespace BoSSS.Solution.Statistic {
                 }
 
                 int quadOrder = (quadratureOrder > 0) ? quadratureOrder : f.Basis.Degree * 3 + 3;
-                var parts = new List<(ConventionalDGField fld, ScalarFunction exact, ICompositeQuadRule<QuadRule> rule, bool specified)>();
+                var parts = new List<(ConventionalDGField fld, ScalarFunction exact, ICompositeQuadRule<QuadRule> rule)>();
                 if(f is XDGField xf) {
                     var trk = xf.Basis.Tracker;
-                    var schemeHelper = trk.GetXDGSpaceMetrics(trk.SpeciesIdS.ToArray(), quadOrder).XQuadSchemeHelper;
-                    foreach(var spc in trk.SpeciesNames) {
-                        var rule = schemeHelper.GetVolumeQuadScheme(trk.GetSpeciesId(spc)).SaveCompile(xf.GridDat, quadOrder);
+                    var spcIds = SelectSpecies(trk, species);
+                    var schemeHelper = trk.GetXDGSpaceMetrics(spcIds, quadOrder).XQuadSchemeHelper;
+                    foreach(var spcId in spcIds) {
+                        string spc = trk.GetSpeciesName(spcId);
+                        var rule = schemeHelper.GetVolumeQuadScheme(spcId).SaveCompile(xf.GridDat, quadOrder);
                         var ex_spc = exactSolution(spc);
-                        bool specified = ex_spc != null;
-                        parts.Add((xf.GetSpeciesShadowField(spc), ex_spc ?? ((MultidimensionalArray X, MultidimensionalArray O) => O.Clear()), rule, specified));
+                        parts.Add((xf.GetSpeciesShadowField(spc), ex_spc ?? ((MultidimensionalArray X, MultidimensionalArray O) => O.Clear()), rule));
                     }
                 } else if(f is ConventionalDGField cf) {
-                    parts.Add((cf, exactSolution(null), ((CellQuadratureScheme)null).SaveCompile(cf.GridDat, quadOrder), true));
+                    parts.Add((cf, exactSolution(null), ((CellQuadratureScheme)null).SaveCompile(cf.GridDat, quadOrder)));
                 } else {
                     throw new NotSupportedException($"Error against exact solution: DG field type {f.GetType()} not supported.");
                 }
@@ -665,7 +710,7 @@ namespace BoSSS.Solution.Statistic {
                 double errPow2 = 0, Int = 0, Vol = 0;
                 foreach(var part in parts) {
                     errPow2 += part.fld.LxError(part.exact, (double[] X, double a, double b) => (a - b).Pow2(), part.rule);
-                    if(IgnoreMeanValue && part.specified) { // species without specified exact solution do not take part in the mean value
+                    if(IgnoreMeanValue) {
                         Int += part.fld.LxError(part.exact, (double[] X, double a, double b) => (a - b), part.rule);
                         Vol += part.fld.LxError((ScalarFunction)null, (double[] X, double a, double b) => 1.0, part.rule);
                     }

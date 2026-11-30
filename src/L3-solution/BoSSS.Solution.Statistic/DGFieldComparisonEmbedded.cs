@@ -40,16 +40,16 @@ namespace BoSSS.Solution.Statistic {
     /// </summary>
     public static class DGFieldComparisonEmbedded {
 
-        static Func<DGField, double> NormTypeFactory(NormType nt) {
+        static Func<DGField, double> NormTypeFactory(NormType nt, string[] species = null) {
             switch(nt) {
                 case NormType.H1_embedded:
-                    return ((DGField f) => f.H1Norm());
+                    return ((DGField f) => f.H1Norm(null, species));
 
                 case NormType.L2_embedded:
-                    return ((DGField f) => (f is XDGField xf) ? xf.L2NormAllSpecies() : f.L2Norm());
+                    return ((DGField f) => (f is XDGField xf) ? xf.L2NormSpeciesSubset(species) : f.L2Norm());
 
                 case NormType.L2noMean_embedded:
-                    return ((DGField f) => f.L2Norm_IgnoreMean());
+                    return ((DGField f) => f.L2Norm_IgnoreMean(null, species));
 
                 default:
                     throw new ArgumentOutOfRangeException();
@@ -175,13 +175,16 @@ namespace BoSSS.Solution.Statistic {
         /// (for each field specified in <paramref name="fields"/>).
         /// </param>
         /// <param name="plotFields">plotting the error and injection fields for visual inspection</param>
+        /// <param name="species">
+        /// optional, XDG fields only: for each field (index correlates with the inner enumeration of <paramref name="fields"/>), the names of the species which take part in the norm (error and mean value); null: all species
+        /// </param>
         public static void ComputeErrors(IList<IEnumerable<DGField>> fields, NormType[] normTypes,
-            out double[] GridRes, out Dictionary<string, long[]> __DOFs, out Dictionary<string, double[]> Errors, bool plotFields = false) {
+            out double[] GridRes, out Dictionary<string, long[]> __DOFs, out Dictionary<string, double[]> Errors, bool plotFields = false, string[][] species = null) {
 
             if (fields.First().Count() != normTypes.Length)
                 throw new ArgumentException("mismatch between number of fields and number of specified norms");
 
-            ComputeErrors(normTypes.Select(nt => NormTypeFactory(nt)).ToArray(),
+            ComputeErrors(normTypes.Select((nt, i) => NormTypeFactory(nt, species?[i])).ToArray(),
                 fields, out GridRes, out __DOFs, out Errors, plotFields: plotFields);
         }
 

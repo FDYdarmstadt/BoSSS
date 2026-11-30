@@ -15,13 +15,13 @@ using System.Linq;
 namespace BoSSS.Foundation.IO {
 
     /// <summary>
-    /// One-call spatial (mesh) convergence study for a set of sessions, see <see cref="SpatialConvergenceExtensions.SpatialConvergence(IEnumerable{ISessionInfo}, bool, string[], NormType[], bool, bool, Func{ISessionInfo, ITimestepInfo})"/>.
+    /// One-call spatial (mesh) convergence study for a set of sessions, see <see cref="SpatialConvergenceExtensions.SpatialConvergence(IEnumerable{ISessionInfo}, bool, string[], NormType[], bool, bool, Func{ISessionInfo, ITimestepInfo}, string[])"/>.
     /// </summary>
     public static class SpatialConvergenceExtensions {
 
         /// <summary>
         /// Spatial convergence plot for some fields, all other options at their defaults, see
-        /// <see cref="SpatialConvergence(IEnumerable{ISessionInfo}, bool, string[], NormType[], bool, bool, Func{ISessionInfo, ITimestepInfo})"/>;
+        /// <see cref="SpatialConvergence(IEnumerable{ISessionInfo}, bool, string[], NormType[], bool, bool, Func{ISessionInfo, ITimestepInfo}, string[])"/>;
         /// e.g. `wmg.Sessions.SpatialConvergence("VelocityX", "Pressure")`.
         /// </summary>
         public static Plot2Ddata[,] SpatialConvergence(this IEnumerable<ISessionInfo> sessions, params string[] fieldNames) {
@@ -46,6 +46,8 @@ namespace BoSSS.Foundation.IO {
         ///   is computed (at least 2 resolutions); otherwise, the solution on the finest mesh of the group is taken as reference
         ///   (experimental convergence, at least 3 resolutions; the finest mesh does not appear in the plot).
         ///   Exact solutions which were specified as delegates are not serialized, and are therefore not available here.
+        /// - **species (XDG fields):** all methods use the same species selection, see <paramref name="species"/>: by default, species which are not solved for
+        ///   (field identically zero, no exact solution; e.g. the solid of an immersed boundary) are left out of the error and of the mean value of L2noMean, with a warning.
         /// - **norm:** <see cref="NormType.L2noMean"/> for all fields, see <paramref name="norms"/>;
         ///   the method-automatic norms (<see cref="NormType.L2"/>, <see cref="NormType.L2noMean"/>, <see cref="NormType.H1"/>) use the embedded comparison
         ///   if the meshes of a group are nested and not curved (<see cref="MeshNesting.AreNested"/>), else the approximate one;
@@ -73,6 +75,11 @@ namespace BoSSS.Foundation.IO {
         /// </param>
         /// <param name="useExactSolution">if false, the experimental convergence is used even if exact solutions are available</param>
         /// <param name="timestepSelector">selection of the timestep in each session; null: last timestep without sub-steps</param>
+        /// <param name="species">
+        /// XDG fields only: names of the species which take part in the error and in the mean value of L2noMean; applies to all methods (exact solution, embedded, approximate).
+        /// If null (default), the selection is automatic: species in which the field is identically zero on all meshes and for which no exact solution is specified
+        /// (e.g. the solid of an immersed boundary) are left out, and a warning is printed, see <see cref="SpatialConvergenceAnalysis.SelectSpecies"/>.
+        /// </param>
         /// <returns>
         /// Array of plots: with <paramref name="useMultiplot"/>, one plot per field (unused entries are null), otherwise a 1x1 array.
         /// </returns>
@@ -82,7 +89,8 @@ namespace BoSSS.Foundation.IO {
             NormType[] norms = null,
             bool xAxis_Is_hOrDof = true,
             bool useExactSolution = true,
-            Func<ISessionInfo, ITimestepInfo> timestepSelector = null) {
+            Func<ISessionInfo, ITimestepInfo> timestepSelector = null,
+            string[] species = null) {
 
             using(var tr = new FuncTrace()) {
 
@@ -202,7 +210,7 @@ namespace BoSSS.Foundation.IO {
                         string normLabel;
                         try {
                             var fieldsList = members.Select(k => (IEnumerable<DGField>)new DGField[] { GetField(k) }).ToList();
-                            var res = SpatialConvergenceAnalysis.Compute(fieldsList, new[] { nt }, exact ? new[] { exactS } : null)[0];
+                            var res = SpatialConvergenceAnalysis.Compute(fieldsList, new[] { nt }, exact ? new[] { exactS } : null, species: species)[0];
                             h = res.h;
                             dofs = res.DOFs;
                             err = res.Error;
