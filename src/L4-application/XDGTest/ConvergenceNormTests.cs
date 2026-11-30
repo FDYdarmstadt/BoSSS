@@ -203,6 +203,41 @@ namespace BoSSS.Application.XDGTest {
         }
 
         /// <summary>
+        /// An explicitly requested embedded norm on non-nested meshes must fail with a clear message (SPEC M2.3), on all MPI ranks;
+        /// the automatic norm falls back to the approximate comparison.
+        /// </summary>
+        [Test]
+        public static void ExplicitEmbedded_NonNested_Throws() {
+            var fields = new List<IEnumerable<DGField>>();
+            foreach(int res in new[] { 5, 7, 11 }) {
+                var Nodes = GenericBlas.Linspace(-1, 1, res + 1);
+                var gdat = Grid2D.Cartesian2DGrid(Nodes, Nodes).GridData;
+                var u = new SinglePhaseField(new Basis(gdat, 2), "u");
+                u.ProjectField((Func<double[], double>)uA);
+                fields.Add(new DGField[] { u });
+            }
+
+            bool caught = false;
+            try {
+                DGFieldComparison.ResolveAutomatic(fields, new[] { NormType.L2_embedded }, out _);
+            } catch(ArgumentException e) {
+                Console.WriteLine("expected: " + e.Message);
+                caught = e.Message.Contains("nested");
+            } catch(NotSupportedException e) when(((GridData)fields[0].First().GridDat).MpiSize > 1) {
+                // MPI-parallel: non-nested meshes cannot be compared at all, see DG_Approximate_NonNested_Regression
+                Console.WriteLine("MPI-parallel run: " + e.Message);
+                caught = true;
+            }
+            int mpiSize = ((GridData)fields[0].First().GridDat).MpiSize;
+            Assert.AreEqual(mpiSize, (caught ? 1 : 0).MPISum(), "explicit embedded norm on non-nested meshes must throw on all ranks");
+
+            // automatic norm: approximate comparison, no exception
+            var nt = DGFieldComparison.ResolveAutomatic(fields, new[] { NormType.L2 }, out bool nested);
+            Assert.IsFalse(nested);
+            Assert.AreEqual(NormType.L2_approximate, nt[0]);
+        }
+
+        /// <summary>
         /// Regression test for the approximate comparison of conventional DG fields on **non-nested** meshes
         /// (quadrature on the coarse mesh, see <see cref="DGField_Norms.L2Distance(ConventionalDGField, ConventionalDGField, bool, Foundation.Quadrature.CellQuadratureScheme)"/>);
         /// the reference values were computed with the implementation before the refactoring (commit 5287aeeb97) and must be reproduced up to round-off.

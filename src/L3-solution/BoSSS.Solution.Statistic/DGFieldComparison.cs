@@ -278,7 +278,8 @@ namespace BoSSS.Solution.Statistic {
         /// <summary>
         /// Replaces the method-automatic norms (<see cref="NormType.L2"/>, <see cref="NormType.L2noMean"/>, <see cref="NormType.H1"/>)
         /// in <paramref name="ntS"/> by the embedded variant, if all meshes are nested in the finest one (<see cref="MeshNesting.AreNested"/>),
-        /// else by the approximate variant; explicit norms are returned unchanged.
+        /// else by the approximate variant; explicit norms are returned unchanged, except that explicit embedded norms
+        /// (e.g. <see cref="NormType.L2_embedded"/>) require nested meshes: if they are not nested, an <see cref="ArgumentException"/> is thrown.
         /// </summary>
         /// <param name="fields">
         /// - outer enumeration: sequence of meshes;
@@ -290,7 +291,9 @@ namespace BoSSS.Solution.Statistic {
         /// </param>
         public static NormType[] ResolveAutomatic(IList<IEnumerable<DGField>> fields, NormType[] ntS, out bool nested) {
             nested = false;
-            if(!ntS.Any(nt => nt.IsAutomatic()))
+            bool anyAuto = ntS.Any(nt => nt.IsAutomatic());
+            bool anyEmbedded = ntS.Any(nt => nt.IsEmbedded());
+            if(!anyAuto && !anyEmbedded)
                 return ntS;
 
             GridData[] grids = fields.Select(ff => GridHelper.ExtractGridData(ff.First().GridDat)).ToArray();
@@ -304,6 +307,12 @@ namespace BoSSS.Solution.Statistic {
                     break;
                 }
             }
+            if(anyEmbedded && !nested) {
+                // explicit embedded norm: requires nested meshes (SPEC M2.3); all MPI ranks reach the same conclusion, since the test is collective
+                throw new ArgumentException($"The embedded comparison (norms: {ntS.Where(nt => nt.IsEmbedded()).Distinct().ToConcatString("", ", ", "")}) requires that all meshes are nested in the finest one (and not curved), see MeshNesting.AreNested; this is not the case. Use the approximate variant (e.g. NormType.L2_approximate) or the method-automatic norms (NormType.L2, L2noMean, H1).");
+            }
+            if(!anyAuto)
+                return ntS;
             bool _nested = nested;
             var ret = ntS.Select(nt => nt.Resolve(_nested)).ToArray();
             Console.WriteLine($"Automatic norm selection: meshes are {(nested ? "" : "not ")}nested -> {(nested ? "embedded" : "approximate")} comparison (norms: {ret.ToConcatString("", ", ", "")}).");
