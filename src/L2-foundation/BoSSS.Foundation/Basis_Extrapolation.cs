@@ -63,8 +63,15 @@ namespace BoSSS.Foundation {
         /// For nonlinear cells, $p_n$ is a polynomial in the reference coordinates of $K_j$, which is no polynomial
         /// in the reference coordinates of $K_i$; then, $M$ is the L2 projection of $p_n$ onto the basis of $K_i$,
         /// i.e. the identity above is only approximately fulfilled (for affine-linear cells, the projection is exact).
+        /// The projection is also exact for polar cells (<see cref="Grid.RefElements.CellType.Square_Polar"/>, <see cref="Grid.RefElements.CellType.Cube_Polar"/>)
+        /// with the same pole resp. axis: there, r, φ (relative to the cell, also across φ = 0 resp. 2π, see
+        /// <see cref="Grid.Classic.PolarCellMapping.TransformGlobal2Local"/>) and z are affine-linear in the reference coordinates, i.e. the reference
+        /// coordinates of $K_j$ and $K_i$ are related affine-linearly, $p_n$ is a polynomial of the same degree in the reference coordinates
+        /// of $K_i$, and the quadrature is exact, since the Jacobian determinant is linear.
         /// The mapping of $K_j$ is evaluated outside of its reference element, which requires that it is
         /// well-behaved (invertible) on the neighbor cell $K_i$.
+        /// The periodic transformation is not applied, i.e. for cells which are only neighbours across a periodic edge,
+        /// $K_j$ is evaluated on the other side of the domain.
         /// </remarks>
         public void GetExtrapolationMatrices(int[,] CellPairs, MultidimensionalArray M, MultidimensionalArray Minv = null) {
             // turn of instrumentation:

@@ -70,9 +70,9 @@ namespace BoSSS.Application.CurvedElementTests {
         }
 
         /// <summary>
-        /// Coefficients A, B of the Taylor-Couette velocity.
+        /// Coefficients A, B of the Taylor-Couette velocity: u_theta = A r + B / r, i.e. angular velocity A + B / r^2.
         /// </summary>
-        static (double A, double B) TaylorCouetteCoefficients(double r_i, double r_o, double Omega_i, double Omega_o) {
+        internal static (double A, double B) TaylorCouetteCoefficients(double r_i, double r_o, double Omega_i, double Omega_o) {
             double A = (Omega_o * r_o * r_o - Omega_i * r_i * r_i) / (r_o * r_o - r_i * r_i);
             double B = (Omega_i - Omega_o) * r_i * r_i * r_o * r_o / (r_o * r_o - r_i * r_i);
             return (A, B);
