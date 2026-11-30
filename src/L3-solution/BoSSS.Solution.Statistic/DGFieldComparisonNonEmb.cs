@@ -11,6 +11,8 @@ using System.Diagnostics;
 
 namespace BoSSS.Solution.Statistic {
 
+    
+
     /// <summary>
     /// Utility functions to compare DG fields from different, non-embedded, grids.
     /// </summary>
@@ -269,31 +271,6 @@ namespace BoSSS.Solution.Statistic {
         }
 
 
-        /*
-        /// <summary>
-        /// computation based on time-steps
-        /// </summary>
-        static void ComputeErrors(Func<DGField, DGField, double> distFunc,
-            IEnumerable<string> FieldsToCompare,
-            IEnumerable<ITimestepInfo> timestepS,
-            out double[] GridRes,
-            out Dictionary<string, long[]> __DOFs,
-            out Dictionary<string, double[]> Errors,
-            out Guid[] timestepIds) {
-            int L = FieldsToCompare.Count();
-            
-            ComputeErrors(Enumerable.Repeat(distFunc, L).ToArray(),
-                FieldsToCompare,
-                timestepS,
-                out GridRes,
-                out __DOFs,
-                out Errors,
-                out timestepIds);
-
-        }
-        */
-
-
         /// <summary>
         /// computation based on time-steps
         /// </summary>
@@ -350,25 +327,6 @@ namespace BoSSS.Solution.Statistic {
             }
         }
 
-        /*
-        /// <summary>
-        /// computation based on DG-fields
-        /// </summary>
-        static void ComputeErrors(Func<DGField, DGField, double> distFunc,
-            IList<IEnumerable<DGField>> __fields,
-            out double[] GridRes,
-            out Dictionary<string, long[]> __DOFs,
-            out Dictionary<string, double[]> Errors) {
-            int L = __fields.First().Count();
-
-            ComputeErrors(Enumerable.Repeat(distFunc, L).ToArray(),
-                __fields,
-                out GridRes,
-                out __DOFs,
-                out Errors);
-
-        }
-        */
 
         /// <summary>
         /// computation based on DG-fields
@@ -453,6 +411,8 @@ namespace BoSSS.Solution.Statistic {
             }
         }
 
-        //*/
+        
     }
+
+    //*/
 }
