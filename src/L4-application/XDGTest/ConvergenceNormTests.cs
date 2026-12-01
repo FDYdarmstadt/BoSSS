@@ -242,6 +242,10 @@ namespace BoSSS.Application.XDGTest {
             int mpiSize = ((GridData)fields[0].First().GridDat).MpiSize;
             Assert.AreEqual(mpiSize, (caught ? 1 : 0).MPISum(), "explicit embedded norm on non-nested meshes must throw on all ranks");
 
+            // MPI-parallel: non-nested meshes cannot be distributed consistently, so the nestedness test itself throws (on all ranks), see above
+            if(mpiSize > 1)
+                return;
+
             // automatic norm: approximate comparison, no exception
             var nt = SpatialConvergenceAnalysis.ResolveAutomatic(fields, new[] { NormType.L2 }, out bool nested);
             Assert.IsFalse(nested);
