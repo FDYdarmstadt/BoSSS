@@ -76,8 +76,9 @@ namespace ZwoLevelSetSolver.ControlFiles {
             double sigma = 0.046;
             C.PhysicalParameters.Sigma = sigma;
 
-            C.PhysicalParameters.betaS_A = 0.0;
-            C.PhysicalParameters.betaS_B = 0.0;
+            // no slip at the fluid-solid interface (slip length mu/betaS = 0); betaS = 0 would mean free slip
+            C.PhysicalParameters.betaS_A = double.PositiveInfinity;
+            C.PhysicalParameters.betaS_B = double.PositiveInfinity;
 
             C.PhysicalParameters.betaL = 0.0;
             C.PhysicalParameters.theta_e = Math.PI / 2.0;
@@ -1000,7 +1001,7 @@ namespace ZwoLevelSetSolver.ControlFiles {
             double dt = 1e-1;
             C.dtMax = dt;
             C.dtMin = dt;
-            C.Endtime = 100;
+            C.Endtime = 1;
             C.saveperiod = 1;
 
             #endregion
@@ -1763,8 +1764,9 @@ namespace ZwoLevelSetSolver.ControlFiles {
             double sigma = 0.5;
             C.PhysicalParameters.Sigma = sigma;
 
-            C.PhysicalParameters.betaS_A = 0.0;
-            C.PhysicalParameters.betaS_B = 0.0;
+            // no slip at the fluid-solid interface (slip length mu/betaS = 0); betaS = 0 would mean free slip
+            C.PhysicalParameters.betaS_A = double.PositiveInfinity;
+            C.PhysicalParameters.betaS_B = double.PositiveInfinity;
 
             C.PhysicalParameters.betaL = 0.0;
             C.PhysicalParameters.theta_e = Math.PI / 2.0;

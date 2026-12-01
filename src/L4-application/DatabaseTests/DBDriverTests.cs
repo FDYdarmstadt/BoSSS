@@ -52,11 +52,7 @@ namespace BoSSS.Application.DatabaseTests {
                 "Deleted grid still exists in target database.");
         }
 
-        // Temporarily disabled (2026-11-25): fails sporadically in the GitLab pipeline because files in the CI deployment
-        // directory (CIFS mount /fdygitrunner on the fdycluster nodes) are sometimes read back corrupted; passes reliably
-        // when deployed on NFS. To be re-enabled in a follow-up MR, together with TestMoveSession, TestDeleteSession,
-        // TestClearDatabase, TestCopyFail, TestRenameGrid and ExternalBinding.CodeGen.Test.RunGenerator.
-        //[Test]
+        [Test]
         public void TestCopySession() {
             foreach (ISessionInfo session in databaseWithFiles.Controller.Sessions) {
                 databaseWithFiles.Controller.CopySession(session, emptyDatabase);
@@ -71,8 +67,7 @@ namespace BoSSS.Application.DatabaseTests {
                 "Not all files copied");
         }
 
-        // Temporarily disabled (2026-11-25), same reason as TestCopySession.
-        //[Test]
+        [Test]
         public void TestMoveSession() {
             int preMoveFileCount = CountAllFiles(databaseWithFiles.Path);
             int preMoveSessCount = databaseWithFiles.Controller.Sessions.Count();
@@ -107,8 +102,7 @@ namespace BoSSS.Application.DatabaseTests {
             }
         }
 
-        // Temporarily disabled (2026-11-25), same reason as TestCopySession.
-        //[Test]
+        [Test]
         public void TestDeleteSession() {
             // copy everything...
             foreach (ISessionInfo session in databaseWithFiles.Controller.Sessions) {
@@ -131,8 +125,7 @@ namespace BoSSS.Application.DatabaseTests {
                 "More than just the grids remaining in source database");
         }
 
-        // Temporarily disabled (2026-11-25), same reason as TestCopySession.
-        //[Test]
+        [Test]
         public void TestClearDatabase() {
             Assert.IsTrue(
                 CountAllFiles(emptyDatabase.Path) == 0,
@@ -196,8 +189,7 @@ namespace BoSSS.Application.DatabaseTests {
                 "Either not all or too many files deleted by clean-up operation");
         }
 
-        // Temporarily disabled (2026-11-25), same reason as TestCopySession.
-        //[Test]
+        [Test]
         //[ExpectedException(
         //    typeof(System.IO.IOException),
         //    ExpectedMessage = "already exists",
@@ -238,8 +230,7 @@ namespace BoSSS.Application.DatabaseTests {
 
         }
 
-        // Temporarily disabled (2026-11-25), same reason as TestCopySession.
-        //[Test]
+        [Test]
         public void TestRenameGrid() {
             string newName = "Some-dimensional somehow-ordered grid of order something.";
 

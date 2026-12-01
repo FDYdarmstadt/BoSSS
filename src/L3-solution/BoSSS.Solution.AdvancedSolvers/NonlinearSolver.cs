@@ -521,7 +521,7 @@ namespace BoSSS.Solution.AdvancedSolvers {
                     }
 
                     EvaluateOperator(1, SolutionVec.Mapping.Fields, ResidualAfterMeanCor, HomotopyValue);
-                    double SolNormB = SolutionVec.L2Norm();
+                    double SolNormB = SolutionVec.MPI_L2Norm(); // global norm, as SolNormA: the decision below must be the same on all ranks (collective MPISum in Newton)
 
                     for (int iFld = 0; iFld < flds.Length; iFld++) {
                         if (FreeMeanValue[iFld]) {

@@ -47,6 +47,180 @@ namespace ZwoLevelSetSolver.Tests {
             Exact(4);
         }
 
+        /// <summary>
+        /// Steady state of the fluid-solid Taylor-Couette flow (no slip) in a single step (<see cref="FSTC.SmallCircleSteady"/>):
+        /// <see cref="AppControl._TimesteppingMode.Steady"/>, zero initial values, incompressibility constraint of the solid
+        /// in displacement form (<see cref="SolidIncompressibility.Displacement"/>, selected automatically in steady mode);
+        /// convergence against the exact solution.
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouette_Steady_P1() {
+            Steady(1);
+        }
+
+        /// <summary>
+        /// see <see cref="FluidSolidTaylorCouette_Steady_P1"/>
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouette_Steady_P2() {
+            Steady(2);
+        }
+
+        /// <summary>
+        /// see <see cref="FluidSolidTaylorCouette_Steady_P1"/>
+        /// </summary>
+        [Test]
+        public static void FluidSolidTaylorCouette_Steady_P3() {
+            Steady(3);
+        }
+
+        public static void Steady(int p = 2) {
+            var Tst = new FSTaylorCouette();
+
+            BoSSS.Solution.Application.DeleteOldPlotFiles();
+            List<ZLS_Control> controlFiles = new List<ZLS_Control>();
+
+            // Mesh levels: since each mesh requires only one nonlinear solve, finer meshes than in 'Exact' are affordable;
+            // for p = 1 and 2 the coarsest level, h = 3 (8x8 cells), is left out, since it is pre-asymptotic
+            // (p = 2: the order of the pressure error from h = 3 to 4 is 0.2, from h = 4 to 6 it is 2.1 and 2.7).
+            int[] hS;
+            switch(p) {
+                case 1: hS = new[] { 4, 5, 6, 7 }; break;
+                case 2: hS = new[] { 4, 5, 6 }; break;
+                default: hS = new[] { 3, 4, 5 }; break;
+            }
+            foreach(int h in hS)
+                controlFiles.Add(ZwoLevelSetSolver.Tests.FSTC.SmallCircleSteady(Tst, p, h));
+
+            foreach(var c in controlFiles) {
+                Assert.IsTrue(c.TimesteppingMode == AppControl._TimesteppingMode.Steady);
+                Assert.IsTrue(c.NoOfTimesteps == 1);
+                // the default (Auto) must select the displacement form in steady mode
+                Assert.IsTrue(c.SolidIncompressibility == SolidIncompressibility.Auto);
+                Assert.IsTrue(c.EffectiveSolidIncompressibility == SolidIncompressibility.Displacement);
+                c.ImmediatePlotPeriod = -1;
+            }
+
+            // same thresholds as for the time-stepping variant, 'Exact'
+            SolverConvergenceTest_Exact(Tst, controlFiles.ToArray(), true, new[] {
+                ("DisplacementX", p + 1 - 0.75, -1.568, 3.0),
+                ("DisplacementY", p + 1 - 0.75, -1.568, 3.0),
+                ("VelocityX", p + 1 - 0.5, -1.04, 3.0),
+                ("VelocityY", p + 1 - 0.5, -1.04, 3.0),
+                ("Pressure", p - 0.5, -0.507, 3.0)}
+                );
+        }
+
+        /// <summary>
+        /// Diagnostic (reporting only, no gate): one run of <see cref="FSTC.SmallCircle"/> (no slip) with
+        /// time step size 10^<paramref name="log10dt"/> (100 or larger: <see cref="AppControl._TimesteppingMode.Steady"/>),
+        /// to investigate whether the steady state can be computed with a single large time step.
+        /// </summary>
+        /// <param name="exactInitial">initial value: exact solution (as in the control file) or zero velocity, pressure and displacement</param>
+        /// <param name="fixedInterface">if true, the level sets are not evolved (<see cref="BoSSS.Solution.XdgTimestepping.LevelSetHandling.None"/>), otherwise Lie splitting as in the control file</param>
+        /// <param name="displacementForm">incompressibility constraint of the solid: <see cref="SolidIncompressibility.Displacement"/> or <see cref="SolidIncompressibility.Velocity"/> (default of the solver)</param>
+        /// <remarks>
+        /// Not a [Test]: diagnostic of .agent/miao/zls-steady-state (FINDINGS.md), reporting only; some cases are known to fail
+        /// (displacement form with small time steps), and with the rate form in steady mode the results are arbitrary.
+        /// To run a case, activate the attribute.
+        /// </remarks>
+        //[Test]
+        public static void FluidSolidTaylorCouette_LargeDt_Diagnostic([Values(1, 2, 3)] int p, [Values(3, 4, 5, 6, 7)] int h, [Values(-1, 0, 1, 2, 4, 8, 100)] int log10dt, [Values(1, 3, 20, 60, 200)] int NoOfTimesteps,
+            [Values(true, false)] bool exactInitial, [Values(true, false)] bool fixedInterface, [Values(false, true)] bool displacementForm) {
+            LargeDtRun(p, h, log10dt, NoOfTimesteps, exactInitial, fixedInterface, displacementForm ? SolidIncompressibility.Displacement : SolidIncompressibility.Velocity);
+        }
+
+        static void LargeDtRun(int p, int h, int log10dt, int NoOfTimesteps, bool exactInitial, bool fixedInterface, SolidIncompressibility incompressibility) {
+            BoSSS.Solution.Application.DeleteOldPlotFiles();
+            var Tst = new FSTaylorCouette();
+            var C = ZwoLevelSetSolver.Tests.FSTC.SmallCircle(Tst, p, h);
+            int D = Tst.SpatialDimension;
+            C.ImmediatePlotPeriod = -1;
+            C.SolidIncompressibility = incompressibility;
+            if(fixedInterface)
+                C.Timestepper_LevelSetHandling = BoSSS.Solution.XdgTimestepping.LevelSetHandling.None;
+            if(log10dt >= 100) {
+                C.TimesteppingMode = AppControl._TimesteppingMode.Steady;
+                C.NonLinearSolver.ConvergenceCriterion = 1e-13; // as in FSTC.SmallCircleSteady
+            } else {
+                double dt = Math.Pow(10, log10dt);
+                C.dtMax = dt;
+                C.dtMin = dt;
+            }
+            C.NoOfTimesteps = NoOfTimesteps;
+            if(!exactInitial) {
+                foreach(var spc in new[] { "A", "B", "C" }) {
+                    for(int d = 0; d < D; d++) {
+                        C.InitialValues_Evaluators[BoSSS.Solution.NSECommon.VariableNames.Velocity_d(d) + "#" + spc] = X => 0.0;
+                        C.InitialValues_Evaluators[VariableNames.DisplacementComponent(d) + "#" + spc] = X => 0.0;
+                    }
+                    C.InitialValues_Evaluators[BoSSS.Solution.NSECommon.VariableNames.Pressure + "#" + spc] = X => 0.0;
+                }
+            }
+            var newton = new NewtonIterationMonitor();
+            C.NonLinearSolver.CustomIterationCallback += newton.Callback;
+
+            string name = $"FSTC-NoSlip(p={p},h={h},dt={(log10dt >= 100 ? "steady" : "1e" + log10dt)},steps={NoOfTimesteps},init={(exactInitial ? "exact" : "zero")},LS={C.Timestepper_LevelSetHandling},scheme={C.TimeSteppingScheme},incompr={C.SolidIncompressibility})";
+            string E(double v) => v.ToString("0.000E+00", System.Globalization.CultureInfo.InvariantCulture);
+
+            using(var solver = new ZLS()) {
+                solver.Init(C);
+                string failure = "";
+                try {
+                    solver.RunSolverMode();
+                } catch(Exception e) {
+                    failure = $"{e.GetType().Name}: {e.Message}";
+                    Console.WriteLine($"{name}: solver failed: {failure}");
+                }
+
+                double[] err;
+                try {
+                    err = new ZLSErrorEvaluator<ZLS_Control>(solver).ComputeL2Error(0.0, C); // VelocityX, VelocityY, Pressure (mean-free), DisplacementX, DisplacementY
+                } catch(Exception e) {
+                    Console.WriteLine($"{name}: error evaluation failed: {e.GetType().Name}: {e.Message}");
+                    err = (2 * D + 1).ForLoop(i => double.NaN);
+                }
+
+                // solid: velocity (exact: 0), divergence of the displacement (exact: 0)
+                double solidVel = double.NaN, divDispl = double.NaN, ifaceMax = double.NaN;
+                try {
+                    var LsTrk = solver.LsTrk;
+                    solidVel = Math.Sqrt(D.ForLoop(d => PlanarCouetteDiagnostics.SpeciesL2Norm(solver, BoSSS.Solution.NSECommon.VariableNames.VelocityVector(D)[d], "C").Pow2()).Sum());
+
+                    int order = LsTrk.GetCachedOrders().Count > 0 ? LsTrk.GetCachedOrders().Max() : 1;
+                    var rule = LsTrk.GetXDGSpaceMetrics(LsTrk.SpeciesIdS.ToArray(), order, 1).XQuadSchemeHelper.GetVolumeQuadScheme(LsTrk.GetSpeciesId("C")).Compile(solver.GridData, order);
+                    BoSSS.Foundation.SinglePhaseField div = null;
+                    for(int d = 0; d < D; d++) {
+                        var w_d = ((BoSSS.Foundation.XDG.XDGField)solver.CurrentStateVector.Mapping.Single(f => f.Identification == VariableNames.DisplacementVector(D)[d])).GetSpeciesShadowField("C");
+                        if(div == null)
+                            div = new BoSSS.Foundation.SinglePhaseField(w_d.Basis, "divDisplacement");
+                        div.Derivative(1.0, w_d, d);
+                    }
+                    Func<double[], double, double> zero = (X, t) => 0.0;
+                    divDispl = Math.Sqrt(Math.Max(0.0, div.LxError(BoSSS.Solution.Utils.NonVectorizedScalarFunction.Vectorize(zero, 0.0), (X, a, b) => (a - b).Pow2(), rule)));
+
+                    // radial displacement of the fluid-solid interface: level set 1 is -(r^2 - R^2) initially
+                    double R = 1 + 0.25 * Math.Sqrt(2);
+                    var Phi2 = (BoSSS.Foundation.DGField)LsTrk.LevelSets[1];
+                    ifaceMax = 360.ForLoop(delegate (int k) {
+                        double phi = (k + 0.5) * 2 * Math.PI / 360;
+                        PlanarCouetteDiagnostics.ProbeValueAndGradient(Phi2, new[] { R * Math.Cos(phi), R * Math.Sin(phi) }, out double val, out _);
+                        return Math.Abs(val / (2 * R));
+                    }).Max();
+                } catch(Exception e) {
+                    Console.WriteLine($"{name}: solid diagnostics failed: {e.GetType().Name}: {e.Message}");
+                }
+
+                Console.WriteLine($"{name}: Newton iterations per time step: {string.Join(",", newton.Iterations)}");
+                Console.WriteLine($"{name}: residual at the start of each time step: {string.Join(",", newton.InitialResidual.Select(E))}");
+                Console.WriteLine($"{name}: residual at the end of each time step:   {string.Join(",", newton.FinalResidual.Select(E))}");
+                Console.WriteLine("LARGEDT-RESULT | name | L2 VelX | L2 VelY | L2 P (mean-free) | L2 DisX | L2 DisY | L2 solid velocity | L2 div(displacement), solid | max interface displacement | Newton its (per step) | last final res. | success | failure");
+                Console.WriteLine(string.Join(" | ", "LARGEDT-RESULT", name, E(err[0]), E(err[1]), E(err[2]), E(err[3]), E(err[4]), E(solidVel), E(divDispl), E(ifaceMax),
+                    string.Join(",", newton.Iterations), E(newton.FinalResidual.Count > 0 ? newton.FinalResidual.Last() : double.NaN),
+                    (failure.Length == 0 && solver.LastSolverSuccess).ToString(), failure.Replace('\n', ' ').Replace('\r', ' ')));
+            }
+        }
+
         public static void Experimental(int p = 2) {
             //double dt = 1.0e200;
             // --test=ZwoLevelSetSolver.Tests.SolidOnlyTests.RotationConvergenceTest
