@@ -23,6 +23,7 @@ using BoSSS.Foundation.IO;
 using BoSSS.Solution;
 using BoSSS.Solution.AdvancedSolvers;
 using BoSSS.Solution.AdvancedSolvers.Testing;
+using BoSSS.Solution.Control;
 using BoSSS.Solution.Gnuplot;
 using BoSSS.Solution.Statistic;
 using ilPSP;
@@ -341,7 +342,11 @@ namespace BoSSS.Application.SipPoisson.Tests {
                 }
             }
 
-            SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            //SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = true, SlopeOnly = true };
+            Controls.SolverConvergenceTest("SipPoisson - TestOperatorConvergence3D -- TestCartesian2",
+                opts,
+                ("T", NormType.L2, dgDeg + 0.5, 0.0, 0.0));
 
         }
 #endif
@@ -364,7 +369,7 @@ namespace BoSSS.Application.SipPoisson.Tests {
         /// separate method since NUnit test methods must not return a value, but e.g. the 
         /// worksheet 'TemperatureBoundaryCondition' needs the convergence slopes.
         /// </summary>
-        public static double[] OperatorConvergenceCustom(int dgDeg, int setup = 6) {
+        public static void OperatorConvergenceCustom(int dgDeg, int setup = 6) {
 
             var Controls = new List<SipControl>();
             {
@@ -386,7 +391,11 @@ namespace BoSSS.Application.SipPoisson.Tests {
                 }
             }
 
-            return SipSolverConvergenceTest(Controls, false, new double[] { dgDeg + 0.5 });
+            //return SipSolverConvergenceTest(Controls, false, new double[] { dgDeg + 0.5 });
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = true, SlopeOnly = true };
+            Controls.SolverConvergenceTest("SipPoisson - HalfCircle",
+                opts,
+                ("T", NormType.L2, dgDeg + 0.5, 0.0, 0.0));
         }
 
         /// <summary>
@@ -415,9 +424,49 @@ namespace BoSSS.Application.SipPoisson.Tests {
                 }
             }
 
-            SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            //SipSolverConvergenceTest(Controls, true, new double[] { dgDeg + 0.5 });
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = true, SlopeOnly = true };
+            Controls.SolverConvergenceTest("SipPoisson - Square",
+                opts,
+                ("T", NormType.L2, dgDeg + 0.5, 0.0, 0.0));
         }
 
+        /// <summary>
+        /// Test of the unified solver convergence test driver <see cref="ConvergenceTest.SolverConvergenceTest(IEnumerable{BoSSS.Solution.Control.AppControl}, string, ConvergenceTestOptions, ValueTuple{string, NormType, double, double, double}[])"/>:
+        /// the same problem is run once with exact solution in the control objects (error against the exact solution),
+        /// and once without (experimental convergence against the finest mesh); both must give consistent slopes.
+        /// </summary>
+        [Test]
+        public static void SolverConvergenceDriver_ExactVsExperimental() {
+            int p = 2;
+            int[] ResS = new int[] { 4, 8, 16, 32 };
+
+            List<BoSSS.Solution.Control.AppControl> Controls(bool withExactSolution) {
+                var ret = new List<BoSSS.Solution.Control.AppControl>();
+                foreach(int res in ResS) {
+                    var C = SipHardcodedControl.Square(res, res, p);
+                    C.savetodb = false;
+                    if(!withExactSolution)
+                        C.ExactSolutions_EvaluatorsVec.Remove("T");
+                    else
+                        Assert.IsTrue(C.ExactSolutions_EvaluatorsVec.ContainsKey("T"));
+                    ret.Add(C);
+                }
+                return ret;
+            }
+
+            var opts = new ConvergenceTestOptions() { ExactSolutionTime = (solver => 0.0), WritePlot = false, SlopeOnly = true };
+
+            // 'L2noMean' is meaningless for this problem with Dirichlet boundary conditions, so plain L2 is used
+            var exact = Controls(true).SolverConvergenceTest("ipPoisson exact", opts, ("T", NormType.L2, p + 0.5, 0.0, 0.0)).Single();
+            var experimental = Controls(false).SolverConvergenceTest("ipPoisson experimental", opts, ("T", NormType.L2, p + 0.5, 0.0, 0.0)).Single();
+
+            Console.WriteLine($"slope, exact solution: {exact.slope}; slope, finest mesh as reference: {experimental.slope}");
+            Assert.IsTrue(Math.Abs(exact.slope - experimental.slope) < 0.5, "slopes of exact and experimental convergence are inconsistent");
+            Assert.IsTrue(Math.Abs(exact.Intercept - experimental.Intercept) > 1.0e-6, "exact and experimental convergence give identical results: the exact solution was probably not used (or not removed).");
+        }
+
+        /*
         public static bool FailAssertion = true;
         private static double[] SipSolverConvergenceTest(IEnumerable<SipControl> _CS, bool useExactSolution, double[] ExpectedSlopes) {
             var CS = _CS.ToArray();
@@ -473,21 +522,10 @@ namespace BoSSS.Application.SipPoisson.Tests {
                     }
                 }
 
-                Dictionary<string, double[]> errorSS;
-                double[] hSS;
-                try {
-                    DGFieldComparison.ComputeErrors(solutionOnDifferentResolutions, out hSS, out var DOFs, out errorSS, NormType.L2_embedded);
-                } catch (Exception e) {
-                    if (e is NotImplementedException || e is ArgumentException) {
-                        Console.WriteLine("Grids not embedded, trying L2_approximate");
-                        DGFieldComparison.ComputeErrors(solutionOnDifferentResolutions, out hSS, out var DOFs, out errorSS, NormType.L2_approximate);
-                    } else {
-                        throw;
-                    }
-                }
-
-                errorS.ExtractSubArrayShallow(-1,0).SetVector(errorSS["T"]);
-                hS = hSS;
+                // method-automatic norm: embedded comparison if the meshes are nested, else approximate
+                var conv = SpatialConvergenceAnalysis.Compute(solutionOnDifferentResolutions, new[] { NormType.L2 })[0];
+                errorS.ExtractSubArrayShallow(-1,0).SetVector(conv.Error);
+                hS = conv.h;
             }
 
             //hS = hS.Take(hS.Length - 1).ToArray();    
@@ -511,5 +549,7 @@ namespace BoSSS.Application.SipPoisson.Tests {
             }
             return slopes;
         }
+    
+        */
     }
 }

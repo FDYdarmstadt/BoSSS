@@ -832,6 +832,15 @@ namespace BoSSS.Solution.Control {
         }
 
         /// <summary>
+        /// Adds an item to <see cref="ExactSolutions"/>, e.g., for computing errors in benchmark cases
+        /// </summary>
+        /// <param name="fieldname">Name of the field for which the boundary condition is valid</param>
+        /// <param name="constant_value">Function of the boundary condition</param>
+        public void AddExactSolution(string fieldname, double constant_value) {
+            ExactSolutions.Add(fieldname, new ConstantValue(constant_value));
+        }
+
+        /// <summary>
         /// Adds a transient exact solution, e.g., for computing errors in benchmark cases
         /// </summary>
         /// <param name="fieldname">Name of the field for which the exact solution is valid</param>

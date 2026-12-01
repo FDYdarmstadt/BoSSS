@@ -844,18 +844,26 @@ namespace BoSSS.Foundation.XDG {
 
 #if DEBUG
                         for(int n = 0; n < N; n++)
-                            for(int m = 0; m < N; m++)
+                            for(int m = 0; m < N; m++) {
                                 Debug.Assert(inv_Blk[n, m] == inv_Blk[m, n], $"Inverse block is expected to be symmetric, but for entry ({n},{m}) vs. ({m},{n}) i got {inv_Blk[n, m]} vs. {inv_Blk[m, n]}.");
+                            }
 
 #endif
                     } catch(ArithmeticException) {
                         //Console.WriteLine("WARNING: indefinite mass matrix.");
                         blk.InvertTo(inv_Blk);
+
+                        // inverse mass matrix id fu**ed up, but at least we should try to make it symmetric
+                        inv_Blk.Acc(1.0, inv_Blk.TransposeTo());
+                        inv_Blk.Scale(0.5);
+
+                        /*
 #if DEBUG
                         for(int n = 0; n < N; n++)
                             for(int m = 0; m < N; m++)
                                 Debug.Assert(Math.Abs(inv_Blk[n, m] - inv_Blk[m, n]) / (Math.Abs(inv_Blk[n, m]) + Math.Abs(inv_Blk[m, n])) <= 1.0e-9);
 #endif
+                        */
                     }
 
                     if(blk.ContainsNanOrInf(true, true))

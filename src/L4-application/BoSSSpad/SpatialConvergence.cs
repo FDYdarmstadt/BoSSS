@@ -137,7 +137,13 @@ namespace BoSSS.Application.BoSSSpad {
                     }
 
                     // compute L2-errors
-                    DGFieldComparisonEmbedded.ComputeErrors_L2(Fields_L2emb, tsiS, out double[] hS_L2emb, out var DOFs_L2emb, out var ERRs_L2emb, out var tsiIdS_L2emb);
+                    // (method-automatic L2 norm: embedded comparison if the meshes are nested, else approximate; the finest mesh is the reference and does not appear)
+                    var fieldsSorted = SpatialConvergenceAnalysis.LoadFields(Fields_L2emb, tsiS, out var tsiIdS_L2emb);
+                    var res_L2emb = SpatialConvergenceAnalysis.Compute(fieldsSorted, Fields_L2emb.Select(id => NormType.L2).ToArray());
+                    double[] hS_L2emb = res_L2emb[0].h;
+                    var ERRs_L2emb = new Dictionary<string, double[]>();
+                    for(int iFld = 0; iFld < Fields_L2emb.Length; iFld++)
+                        ERRs_L2emb.Add(Fields_L2emb[iFld], res_L2emb[iFld].Error);
 
                     // record errors
                     foreach(var id in Fields_L2emb) {

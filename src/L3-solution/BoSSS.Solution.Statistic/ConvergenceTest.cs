@@ -11,129 +11,100 @@ using System.Text;
 namespace BoSSS.Solution.Statistic {
 
     /// <summary>
+    /// Optional settings of <see cref="ConvergenceTest.SolverConvergenceTest(IEnumerable{AppControl}, string, ConvergenceTestOptions, ValueTuple{string, NormType, double, double, double}[])"/>
+    /// </summary>
+    public class ConvergenceTestOptions {
+
+        /// <summary>
+        /// Selects the fields of a (finished) solver which are compared; if null, <see cref="IApplication.IOFields"/> is used.
+        /// (E.g., solvers with a time-slab driver provide the complete solution elsewhere.)
+        /// </summary>
+        public Func<IApplication, IEnumerable<DGField>> FieldSelector = null;
+
+        /// <summary>
+        /// If true, the slope must be strictly greater than the expected one (otherwise greater or equal).
+        /// </summary>
+        public bool StrictSlope = false;
+
+        /// <summary>
+        /// If true, the intercept of the regression is not checked.
+        /// </summary>
+        public bool SlopeOnly = false;
+
+        /// <summary>
+        /// If true (default), the convergence plot is written to the file `Convergence-[date].svg` in the current directory
+        /// (convenient for debugging a failed test).
+        /// </summary>
+        public bool WritePlot = true;
+
+        /// <summary>
+        /// Physical time of a (finished) solver at which the error against an exact solution is evaluated;
+        /// if null, <see cref="ExactSolutionLookup.DefaultFinalTime(AppControl)"/> is used.
+        /// </summary>
+        public Func<IApplication, double> ExactSolutionTime = null;
+
+        /// <summary>
+        /// Quadrature order for the errors against an exact solution, see <see cref="DGField_Norms.ErrorAgainstExact"/>;
+        /// if not positive (default), 3 times the polynomial degree plus 3 is used.
+        /// (Tests whose reference values were established with another order can set it explicitly.)
+        /// </summary>
+        public int ExactErrorQuadratureOrder = -1;
+
+        /// <summary>
+        /// Optional restriction of the XDG fields to a subset of the species (names, e.g. `"A"`, `"B"`), which take part in the error and in the mean value of L2noMean;
+        /// applies to all methods (exact solution, embedded, approximate), see <see cref="SpatialConvergenceAnalysis.SelectSpecies"/>.
+        /// If null (default), the selection is automatic: species in which the field is identically zero and for which no exact solution is specified
+        /// (e.g. the solid of an immersed boundary) are left out, with a warning.
+        /// </summary>
+        public string[] Species = null;
+    }
+
+    /// <summary>
     /// Utility functions to test for solver convergence
     /// </summary>
     static public class ConvergenceTest {
 
-        /*
-        public static void XNSESolverConvergenceTest(AppControl[] CS, bool useExactSolution, double[] ExpectedSlopes) {
-            int D;
-            int NoOfMeshes = CS.Length;
-
-            double[] hS = new double[NoOfMeshes];
-            MultidimensionalArray errorS = null;
-            string[] Names = null;
-
-            IApplication[] solvers = new IApplication[NoOfMeshes];
-            if (useExactSolution) {
-
-                if (NoOfMeshes < 2)
-                    throw new ArgumentException("At least two meshes required for convergence against exact solution.");
-
-                for (int k = 0; k < CS.Length; k++) {
-
-                    var C = CS[k];
-                    //using(var solver = new XNSE()) {
-                    var solverClass = C.GetSolverType();
-                    IApplication solver = (IApplication) Activator.CreateInstance(solverClass);
-                    solvers[k] = solver;
-                    {
-                        //Console.WriteLine("Warning! - enabled immediate plotting");
-                        //C.ImmediatePlotPeriod = 1;
-                        //C.SuperSampling = 3;
-
-                        solver.Init(C);
-                        solver.RunSolverMode();
-
-                        //-------------------Evaluate Error ---------------------------------------- 
-                        var evaluator = new XNSEErrorEvaluator<XNSE_Control>(solver);
-                        double[] LastErrors = evaluator.ComputeL2Error(Tst.steady ? 0.0 : Tst.dt, C);
-                        double[] ErrThresh = Tst.AcceptableL2Error;
-
-                        if (k == 0) {
-                            errorS = MultidimensionalArray.Create(NoOfMeshes, LastErrors.Length);
-                            Names = new string[LastErrors.Length];
-                            if (ExpectedSlopes.Length != Names.Length)
-                                throw new ArgumentOutOfRangeException();
-                        } else {
-                            if (LastErrors.Length != Names.Length)
-                                throw new ApplicationException();
-                        }
-
-                        if (LastErrors.Length != ErrThresh.Length)
-                            throw new ApplicationException();
-                        for (int i = 0; i < ErrThresh.Length; i++) {
-                            Console.WriteLine($"L2 error, '{solver.Operator.DomainVar[i]}': \t{LastErrors[i]}");
-                            Names[i] = solver.Operator.DomainVar[i];
-                        }
-
-                        errorS.SetRow(k, LastErrors);
-                        hS[k] = evaluator.GetGrid_h();
-                    }
-
-                }
-            } else {
-                if (NoOfMeshes < 3)
-                    throw new ArgumentException("At least three meshes required for convergence if finest solution is assumed to be exact.");
-                throw new NotImplementedException("todo");
-            }
-
-            for (int i = 0; i < errorS.GetLength(1); i++) {
-                var slope = hS.LogLogRegression(errorS.GetColumn(i));
-
-                Console.WriteLine($"Convergence slope for Error of '{Names[i]}': \t{slope}\t(Expecting: {ExpectedSlopes[i]})");
-            }
-
-            for (int i = 0; i < errorS.GetLength(1); i++) {
-                var slope = hS.LogLogRegression(errorS.GetColumn(i));
-                Assert.IsTrue(slope >= ExpectedSlopes[i], $"Convergence Slope of {Names[i]} is degenerate.");
-            }
-
-            foreach (var s in solvers) {
-                s.Dispose();
-            }
-        }
-        */
-
         /// <summary>
-        /// 
+        /// Spatial convergence test of a solver: the solver is run for each control object,
+        /// the errors of the specified fields are computed, and the regression slopes and intercepts of the errors over the mesh size are checked.
         /// </summary>
-        /// <param name="__CS"></param>
-        /// <param name="Title"></param>
+        /// <param name="__CS">
+        /// One control object per mesh resolution; all controls must define the same simulation (same solver, same fields), except for the mesh.
+        /// </param>
+        /// <param name="Title">Title of the convergence plot.</param>
+        /// <param name="options">
+        /// Optional settings; null is equivalent to the defaults of <see cref="ConvergenceTestOptions"/>.
+        /// </param>
         /// <param name="expectedRegressionModels">
-        /// intercept is ?
+        /// Explicit specification, by the developer of the test, for each compared field:
+        /// name of the field, norm type, minimal slope, expected intercept and tolerance of the intercept.
+        /// There is no default and no heuristic for the norm.
         /// </param>
-        /// <returns></returns>
-        /// <exception cref="ArgumentException"></exception>
-        public static (string Name, double slope, double Intercept)[] SolverConvergenceTest_Experimental(this IEnumerable<AppControl> __CS, string Title, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
-            return SolverConvergenceTest_Experimental(__CS, Title, null, false, false, expectedRegressionModels);
-        }
-
-        /// <summary>
-        /// Variant of <see cref="SolverConvergenceTest_Experimental(IEnumerable{AppControl}, string, ValueTuple{string, NormType, double, double, double}[])"/>
-        /// with a customizable selection of the compared fields and slope checks.
-        /// </summary>
-        /// <param name="__CS"></param>
-        /// <param name="Title"></param>
-        /// <param name="FieldSelector">
-        /// Selects the fields of a (finished) solver which are compared; if null, <see cref="IApplication.IOFields"/> is used.
-        /// (E.g., solvers with a time-slab driver provide the complete solution elsewhere.)
-        /// </param>
-        /// <param name="strictSlope">
-        /// If true, the slope must be strictly greater than the expected one (otherwise greater or equal).
-        /// </param>
-        /// <param name="slopeOnly">
-        /// If true, the intercept of the regression is not checked.
-        /// </param>
-        /// <param name="expectedRegressionModels"></param>
-        public static (string Name, double slope, double Intercept)[] SolverConvergenceTest_Experimental(this IEnumerable<AppControl> __CS, string Title, Func<IApplication, IEnumerable<DGField>> FieldSelector, bool strictSlope, bool slopeOnly, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
-            FieldSelector = FieldSelector ?? (solver => solver.IOFields);
+        /// <remarks>
+        /// **Reference solution:** it is chosen per field.
+        /// If **all** control objects provide an exact solution for the field (see <see cref="ExactSolutionLookup.TryGetExactSolution(AppControl, DGField, double)"/>, i.e.
+        /// `AppControl.ExactSolutions`, for XDG fields `field#species` takes precedence over `field`),
+        /// the error is computed against the exact solution (<see cref="DGField_Norms.ErrorAgainstExact"/>, L2 or L2noMean;
+        /// at least two meshes are required);
+        /// otherwise, the error is computed experimentally, i.e., against the solution on the finest mesh (at least three meshes are required;
+        /// the finest mesh is not used in the regression).
+        /// H1 norms are always computed experimentally, since the gradient of the exact solution is not available.
+        /// </remarks>
+        /// <returns>
+        /// For each entry of <paramref name="expectedRegressionModels"/>, the name, the regression slope and the intercept.
+        /// </returns>
+        public static (string Name, double slope, double Intercept)[] SolverConvergenceTest(this IEnumerable<AppControl> __CS, string Title, ConvergenceTestOptions options, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
+            options = options ?? new ConvergenceTestOptions();
+            var FieldSelector = options.FieldSelector ?? (solver => solver.IOFields);
             int D = -1;
             var CS = __CS.ToArray();
             int NoOfMeshes = CS.Length;
+            int NoOfFields = expectedRegressionModels.Length;
 
-            if(CS.Length < 3)
-                throw new ArgumentException("At least three meshes required for convergence if finest solution is assumed to be exact (experimental convergence).");
+            if(NoOfMeshes < 2)
+                throw new ArgumentException("At least two meshes required for a convergence test (three, if the finest solution is used as reference).");
+            if(NoOfFields <= 0)
+                throw new ArgumentException("No field specified.");
 
             var Ret = new List<(string Name, double slope, double Intercept)>();
 
@@ -142,112 +113,153 @@ namespace BoSSS.Solution.Statistic {
 
             IApplication[] solvers = new IApplication[NoOfMeshes];
             try {
-            List<IEnumerable<DGField>> solutionOnDifferentResolutions = new List<IEnumerable<DGField>>();
-            {
-
-                if (NoOfMeshes < 2)
-                    throw new ArgumentException("At least two meshes required for convergence against exact solution.");
-
-                for (int k = 0; k < CS.Length; k++) {
+                // fields[k][i]: field no. i on mesh no. k
+                var fields = new DGField[NoOfMeshes][];
+                for(int k = 0; k < NoOfMeshes; k++) {
 
                     var C = CS[k];
-                    //using(var solver = new XNSE()) {
                     var solverClass = C.GetSolverType();
-                    IApplication solver = (IApplication) Activator.CreateInstance(solverClass);
+                    IApplication solver = (IApplication)Activator.CreateInstance(solverClass);
                     solvers[k] = solver;
-                    {
-                        //Console.WriteLine("Warning! - enabled immediate plotting");
-                        //C.ImmediatePlotPeriod = 1;
-                        //C.SuperSampling = 3;
 
-                        solver.Init(C);
-                        solver.RunSolverMode();
+                    solver.Init(C);
+                    solver.RunSolverMode();
 
-                        if(D < 0) {
-                            D = solver.Grid.SpatialDimension;
-                        } else {
-                            if(D != solver.Grid.SpatialDimension)
-                                throw new ArgumentException("unable to compare simulations in different spatial dimensions.");
-                        }
-
-                       
-
-                        var solutionAtResolutions = expectedRegressionModels.Select(
-                            ttt => FieldSelector(solver).Where(f => f.Identification == ttt.FieldName).Single());
-
-                        solutionOnDifferentResolutions.Add(solutionAtResolutions.ToArray());
+                    if(D < 0) {
+                        D = solver.Grid.SpatialDimension;
+                    } else {
+                        if(D != solver.Grid.SpatialDimension)
+                            throw new ArgumentException("unable to compare simulations in different spatial dimensions.");
                     }
 
+                    fields[k] = expectedRegressionModels.Select(
+                        ttt => FieldSelector(solver).Where(f => f.Identification == ttt.FieldName).Single()).ToArray();
                 }
-            }
 
-            // step 2: compute errors in specified norms
-            // ===================================================
+                // step 2: choose reference (exact solution or finest mesh) for each field
+                // =======================================================================
 
-            DGFieldComparison.ComputeErrors(
-                solutionOnDifferentResolutions, out var hS, out var DOFs, out var errorS, expectedRegressionModels.Select(ttt => ttt.normType).ToArray());
-
-            
-
-
-            foreach(var ttt in expectedRegressionModels) {
-                Console.WriteLine($"Convergence data for '{ttt.FieldName}' ({ttt.normType}): h = [{string.Join(", ", hS.Select(x => x.ToString("R")))}], DOFs = [{string.Join(", ", DOFs[ttt.FieldName].Select(x => x.ToString()))}], error = [{string.Join(", ", errorS[ttt.FieldName].Select(x => x.ToString("R")))}]");
-            }
-
-            // step 3: check slopes & intercepts
-            // ===================================================
-            foreach(var ttt in expectedRegressionModels) {
-                string fieldName = ttt.FieldName;
-                
-                var RegModel = hS.LogLogRegression(errorS[fieldName]);
-
-                Console.WriteLine($"Convergence slope for Error of '{fieldName}': \t{RegModel.Slope}\tIntercept: \t{RegModel.Intercept}\t(Expecting: {ttt.Slope}/{ttt.intercept - ttt.interceptTol} to {ttt.intercept + ttt.interceptTol} in norm {ttt.normType})");
-                
-                
-
-                Ret.Add((fieldName, RegModel.Slope, RegModel.Intercept));
-            }
-
-            var plt = new BoSSS.Solution.Gnuplot.Plot2Ddata();
-            plt.LogX = true;
-            plt.LogY = true;
-            plt.Title = Title;
-            int cnt = 0;
-            var allPoints = Enum.GetValues(typeof(PointTypes));
-            var allColors = Enum.GetValues(typeof(LineColors));
-            foreach(var ttt in expectedRegressionModels) {
-                plt.AddDataGroup(ttt.FieldName + "-" + ttt.normType.ToString(), hS, errorS[ttt.FieldName]);
-                plt.dataGroups.Last().Format.PointType = (PointTypes) allPoints.GetValue(cnt % allPoints.Length);
-                plt.dataGroups.Last().Format.LineColor = (LineColors) allColors.GetValue(cnt % allColors.Length);
-                cnt++;
-            }
-
-            string DateNtime = DateTime.Now.ToString("yyyyMMMdd_HHmmss");           
-            plt.SaveToSVG($"Convergence-{DateNtime}.svg");
-
-
-
-            foreach(var ttt in expectedRegressionModels) {
-                string fieldName = ttt.FieldName;
-                
-                var RegModel = hS.LogLogRegression(errorS[fieldName]);
-
-                if(strictSlope)
-                    Assert.Greater(RegModel.Slope, ttt.Slope, $"Convergence Slope of {fieldName} is degenerate: got {RegModel.Slope}, expecting more than {ttt.Slope} in norm {ttt.normType}");
-                else
-                    Assert.GreaterOrEqual(RegModel.Slope, ttt.Slope, $"Convergence Slope of {fieldName} is degenerate: got {RegModel.Slope}, expecting at lease {ttt.Slope} in norm {ttt.normType}");
-                if(!slopeOnly) {
-                    Assert.GreaterOrEqual(RegModel.Intercept, ttt.intercept - ttt.interceptTol, $"Convergence Intercept of {fieldName} is degenerate.");
-                    Assert.LessOrEqual(RegModel.Intercept, ttt.intercept + ttt.interceptTol, $"Convergence Intercept of {fieldName} overshoot.");
+                var exactS = new Func<string, ScalarFunction>[NoOfFields][]; // null, if no exact solution is available for the field
+                for(int i = 0; i < NoOfFields; i++) {
+                    var ex = new Func<string, ScalarFunction>[NoOfMeshes];
+                    for(int k = 0; k < NoOfMeshes; k++) {
+                        if(!HasExactSolutions(CS[k]))
+                            break;
+                        double time = (options.ExactSolutionTime != null) ? options.ExactSolutionTime(solvers[k]) : CS[k].DefaultFinalTime();
+                        ex[k] = CS[k].TryGetExactSolution(fields[k][i], time);
+                        if(ex[k] == null)
+                            break;
+                    }
+                    exactS[i] = ex.All(e => e != null) ? ex : null;
                 }
-            }
 
-            return Ret.ToArray();
+                // step 3: compute errors in specified norms (exact solution or finest mesh as reference, see SpatialConvergenceAnalysis)
+                // ===================================================
+
+                var results = SpatialConvergenceAnalysis.Compute(
+                    NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)fields[k]).ToList(),
+                    expectedRegressionModels.Select(m => m.normType).ToArray(),
+                    exactS, options.ExactErrorQuadratureOrder, options.Species);
+
+                double[][] hS = results.Select(r => r.h).ToArray();
+                long[][] DOFs = results.Select(r => r.DOFs).ToArray();
+                double[][] errorS = results.Select(r => r.Error).ToArray();
+                string[] normsUsed = results.Select(r => r.NormUsed.ToString()).ToArray();
+                string[] reference = results.Select(r => r.ReferenceDescription).ToArray();
+
+                for(int i = 0; i < NoOfFields; i++) {
+                    var ttt = expectedRegressionModels[i];
+                    Console.WriteLine($"Convergence data for '{ttt.FieldName}' ({normsUsed[i]}, reference: {reference[i]}): h = [{string.Join(", ", hS[i].Select(x => x.ToString("R")))}], DOFs = [{string.Join(", ", DOFs[i].Select(x => x.ToString()))}], error = [{string.Join(", ", errorS[i].Select(x => x.ToString("R")))}]");
+                }
+
+                // step 4: check slopes & intercepts
+                // ===================================================
+                var RegModels = NoOfFields.ForLoop(i => hS[i].LogLogRegression(errorS[i]));
+                for(int i = 0; i < NoOfFields; i++) {
+                    var ttt = expectedRegressionModels[i];
+                    var RegModel = RegModels[i];
+
+                    Console.WriteLine($"Convergence slope for Error of '{ttt.FieldName}': \t{RegModel.Slope}\tIntercept: \t{RegModel.Intercept}\t(Expecting: {ttt.Slope}/{ttt.intercept - ttt.interceptTol} to {ttt.intercept + ttt.interceptTol} in norm {ttt.normType})");
+
+                    Ret.Add((ttt.FieldName, RegModel.Slope, RegModel.Intercept));
+                }
+
+                if(options.WritePlot) {
+                    var plt = new BoSSS.Solution.Gnuplot.Plot2Ddata();
+                    plt.LogX = true;
+                    plt.LogY = true;
+                    plt.Title = Title;
+                    int cnt = 0;
+                    var allPoints = Enum.GetValues(typeof(PointTypes));
+                    var allColors = Enum.GetValues(typeof(LineColors));
+                    for(int i = 0; i < NoOfFields; i++) {
+                        var ttt = expectedRegressionModels[i];
+                        plt.AddDataGroup(ttt.FieldName + "-" + ttt.normType.ToString(), hS[i], errorS[i]);
+                        plt.dataGroups.Last().Format.PointType = (PointTypes)allPoints.GetValue(cnt % allPoints.Length);
+                        plt.dataGroups.Last().Format.LineColor = (LineColors)allColors.GetValue(cnt % allColors.Length);
+                        cnt++;
+                    }
+
+                    string DateNtime = DateTime.Now.ToString("yyyyMMMdd_HHmmss");
+                    plt.SaveToSVG($"Convergence-{DateNtime}.svg");
+                }
+
+                for(int i = 0; i < NoOfFields; i++) {
+                    var ttt = expectedRegressionModels[i];
+                    string fieldName = ttt.FieldName;
+                    var RegModel = RegModels[i];
+
+                    if(options.StrictSlope)
+                        Assert.Greater(RegModel.Slope, ttt.Slope, $"Convergence Slope of {fieldName} is degenerate: got {RegModel.Slope}, expecting more than {ttt.Slope} in norm {ttt.normType}");
+                    else
+                        Assert.GreaterOrEqual(RegModel.Slope, ttt.Slope, $"Convergence Slope of {fieldName} is degenerate: got {RegModel.Slope}, expecting at lease {ttt.Slope} in norm {ttt.normType}");
+                    if(!options.SlopeOnly) {
+                        Assert.GreaterOrEqual(RegModel.Intercept, ttt.intercept - ttt.interceptTol, $"Convergence Intercept of {fieldName} is degenerate.");
+                        Assert.LessOrEqual(RegModel.Intercept, ttt.intercept + ttt.interceptTol, $"Convergence Intercept of {fieldName} overshoot.");
+                    }
+                }
+
+                return Ret.ToArray();
             } finally {
-                foreach (var sv in solvers) {
+                foreach(var sv in solvers) {
                     sv?.Dispose();
                 }
             }
+        }
+
+        /// <summary>
+        /// Overload of <see cref="SolverConvergenceTest(IEnumerable{AppControl}, string, ConvergenceTestOptions, ValueTuple{string, NormType, double, double, double}[])"/> with default options.
+        /// </summary>
+        public static (string Name, double slope, double Intercept)[] SolverConvergenceTest(this IEnumerable<AppControl> __CS, string Title, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
+            return SolverConvergenceTest(__CS, Title, (ConvergenceTestOptions)null, expectedRegressionModels);
+        }
+
+        /// <summary>
+        /// true, if the control object contains at least one exact solution
+        /// </summary>
+        static bool HasExactSolutions(AppControl C) {
+            try {
+                return C.ExactSolutions_EvaluatorsVec.Count > 0;
+            } catch(Exception) {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Old name of <see cref="SolverConvergenceTest(IEnumerable{AppControl}, string, ValueTuple{string, NormType, double, double, double}[])"/>;
+        /// it is no longer restricted to experimental convergence, but uses the exact solution wherever the control objects provide one.
+        /// </summary>
+        [Obsolete("Use 'SolverConvergenceTest'; the exact solution is now used automatically wherever the control objects provide one.")]
+        public static (string Name, double slope, double Intercept)[] SolverConvergenceTest_Experimental(this IEnumerable<AppControl> __CS, string Title, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
+            return SolverConvergenceTest(__CS, Title, (ConvergenceTestOptions)null, expectedRegressionModels);
+        }
+
+        /// <summary>
+        /// Old name of <see cref="SolverConvergenceTest(IEnumerable{AppControl}, string, ConvergenceTestOptions, ValueTuple{string, NormType, double, double, double}[])"/>.
+        /// </summary>
+        [Obsolete("Use 'SolverConvergenceTest' with a 'ConvergenceTestOptions' object; the exact solution is now used automatically wherever the control objects provide one.")]
+        public static (string Name, double slope, double Intercept)[] SolverConvergenceTest_Experimental(this IEnumerable<AppControl> __CS, string Title, Func<IApplication, IEnumerable<DGField>> FieldSelector, bool strictSlope, bool slopeOnly, params (string FieldName, NormType normType, double Slope, double intercept, double interceptTol)[] expectedRegressionModels) {
+            return SolverConvergenceTest(__CS, Title, new ConvergenceTestOptions() { FieldSelector = FieldSelector, StrictSlope = strictSlope, SlopeOnly = slopeOnly }, expectedRegressionModels);
         }
 
     }
