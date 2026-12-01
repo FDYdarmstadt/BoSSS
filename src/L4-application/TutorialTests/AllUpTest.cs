@@ -140,6 +140,8 @@ namespace BoSSS.Application.TutorialTests {
         [NUnitFileToCopyHack("tutorial12-LinearSolvers/LinearSolverTutorial.ipynb")]
         [Test]
         static public void Run__LinearSolverTutorial() {
+            WorkflowMgmTestUtils.DeleteDatabase("SipPoissonLinearSolverTutorial2");
+            WorkflowMgmTestUtils.DeleteDeployments("SipPoissonLinearSolverTutorial2*");
             RunWorksheet("tutorial12-LinearSolvers/LinearSolverTutorial.ipynb");
         }
 
