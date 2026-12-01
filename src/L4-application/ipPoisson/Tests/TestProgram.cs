@@ -522,21 +522,10 @@ namespace BoSSS.Application.SipPoisson.Tests {
                     }
                 }
 
-                Dictionary<string, double[]> errorSS;
-                double[] hSS;
-                try {
-                    DGFieldComparison.ComputeErrors(solutionOnDifferentResolutions, out hSS, out var DOFs, out errorSS, NormType.L2_embedded);
-                } catch (Exception e) {
-                    if (e is NotImplementedException || e is ArgumentException) {
-                        Console.WriteLine("Grids not embedded, trying L2_approximate");
-                        DGFieldComparison.ComputeErrors(solutionOnDifferentResolutions, out hSS, out var DOFs, out errorSS, NormType.L2_approximate);
-                    } else {
-                        throw;
-                    }
-                }
-
-                errorS.ExtractSubArrayShallow(-1,0).SetVector(errorSS["T"]);
-                hS = hSS;
+                // method-automatic norm: embedded comparison if the meshes are nested, else approximate
+                var conv = SpatialConvergenceAnalysis.Compute(solutionOnDifferentResolutions, new[] { NormType.L2 })[0];
+                errorS.ExtractSubArrayShallow(-1,0).SetVector(conv.Error);
+                hS = conv.h;
             }
 
             //hS = hS.Take(hS.Length - 1).ToArray();    

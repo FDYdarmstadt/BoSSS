@@ -20,25 +20,25 @@ namespace BoSSS.Solution.Statistic {
     public enum NormType {
 
         /// <summary>
-        /// Norm by <see cref="DGFieldComparisonEmbedded.ComputeErrors_L2(IList{IEnumerable{Foundation.DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]}, bool)"/>; 
+        /// Norm by <see cref="SpatialConvergenceAnalysis.Compute"/>; 
         /// very accurate, but requires geometrically embedded meshes
         /// </summary>
         L2_embedded,
 
         /// <summary>
-        /// Norm by <see cref="DGFieldComparisonEmbedded.ComputeErrors_L2noMean(IList{IEnumerable{Foundation.DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]})"/>; 
+        /// Norm by <see cref="SpatialConvergenceAnalysis.Compute"/>; 
         /// very accurate, but requires geometrically embedded meshes
         /// </summary>
         L2noMean_embedded,
 
         /// <summary>
-        /// Norm by <see cref="DGFieldComparisonEmbedded.ComputeErrors_H1(IList{IEnumerable{Foundation.DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]})"/>; 
+        /// Norm by <see cref="SpatialConvergenceAnalysis.Compute"/>; 
         /// very accurate, but requires geometrically embedded meshes
         /// </summary>
         H1_embedded,
 
         /// <summary>
-        /// Norm computed by <see cref="DGFieldComparisonNonEmb.ComputeErrors_L2(IList{IEnumerable{Foundation.DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]})"/>
+        /// Norm computed by <see cref="SpatialConvergenceAnalysis.Compute"/>
         /// less accurate than <see cref="L2_embedded"/>, but provides results on arbitrary meshes
         /// </summary>
         L2_approximate,
@@ -47,7 +47,7 @@ namespace BoSSS.Solution.Statistic {
         /// Approximate comparison, the mean value (average) of the DG fields is ignored.
         /// This is typically used for comparing pressure in incompressible simulations.
         /// 
-        /// Norm computed by <see cref="DGFieldComparisonNonEmb.ComputeErrors_L2noMean(IList{IEnumerable{Foundation.DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]})"/>.
+        /// Norm computed by <see cref="SpatialConvergenceAnalysis.Compute"/>.
         /// </summary>
         L2noMean_approximate,
 
@@ -55,7 +55,7 @@ namespace BoSSS.Solution.Statistic {
         /// <summary>
         /// Approximate comparison in the H1-Norm (Sobolev-Norm, i.e. L2-norm plus L2-norm of the gradient).
         /// 
-        /// Norm computed by <see cref="DGFieldComparisonNonEmb.ComputeErrors_H1(IList{IEnumerable{Foundation.DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]})"/>
+        /// Norm computed by <see cref="SpatialConvergenceAnalysis.Compute"/>
         /// </summary>
         H1_approximate,
 

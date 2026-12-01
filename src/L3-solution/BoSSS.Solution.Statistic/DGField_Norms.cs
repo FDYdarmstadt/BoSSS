@@ -168,7 +168,7 @@ namespace BoSSS.Solution.Statistic {
         //    so the relative error of the error estimate is ~(h_fine/h_coarse)^(p+1). A quadrature on the fine mesh would see jumps of the
         //    coarse field (of the size of the coarse error) in a fraction ~h_fine/h_coarse of the cells, i.e. only first order, and it would
         //    require (h_coarse/h_fine)^D times more evaluations. For nested meshes, the exact integration on the fine mesh is provided by the
-        //    embedded comparison (DGFieldComparisonEmbedded), which injects the coarse field into the fine DG space.
+        //    embedded comparison (FieldInjection, SpatialConvergenceAnalysis), which injects the coarse field into the fine DG space.
         //  * XDG: cut-cell quadrature of the **fine** tracker, i.e. the integration is over the species domains of the fine mesh, and the coarse
         //    species shadow fields are evaluated there. With the species domains of the coarse mesh, the fine species shadow field would be
         //    evaluated in the band between the coarse and the fine interface, potentially in un-cut fine cells of the other species

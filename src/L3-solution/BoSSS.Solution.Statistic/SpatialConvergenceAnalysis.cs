@@ -1,4 +1,6 @@
 using BoSSS.Foundation;
+using BoSSS.Foundation.Grid.Classic;
+using BoSSS.Foundation.IO;
 using BoSSS.Foundation.XDG;
 using ilPSP;
 using ilPSP.Tracing;
@@ -25,7 +27,7 @@ namespace BoSSS.Solution.Statistic {
 
         /// <summary>
         /// The norm actually used (never automatic): against an exact solution the requested norm;
-        /// against the finest mesh the embedded or approximate variant, see <see cref="DGFieldComparison.ResolveAutomatic"/>.
+        /// against the finest mesh the embedded or approximate variant, see <see cref="SpatialConvergenceAnalysis.ResolveAutomatic"/>.
         /// </summary>
         public NormType NormUsed;
 
@@ -67,7 +69,7 @@ namespace BoSSS.Solution.Statistic {
     /// - <b>number of meshes:</b> at least <see cref="MinimumNumberOfMeshes"/>: 2 for an exact solution, 3 for the finest-mesh reference (which does not appear in the result);
     /// - <b>mesh size:</b> <see cref="MeshSize"/>, i.e. `Cells.h_minGlobal` of the (ancestor) grid;
     /// - <b>DOFs:</b> <see cref="GetDOFs"/>;
-    /// - <b>method:</b> the method-automatic norms are resolved in <see cref="DGFieldComparison.ResolveAutomatic"/> (embedded if the meshes are nested, else approximate).
+    /// - <b>method:</b> the method-automatic norms are resolved in <see cref="ResolveAutomatic"/> (embedded if the meshes are nested, else approximate).
     /// </remarks>
     public static class SpatialConvergenceAnalysis {
 
@@ -261,8 +263,8 @@ namespace BoSSS.Solution.Statistic {
                             + iExp.Select(i => "'" + fieldsArr[0][i].Identification + "'").ToConcatString("", ", ", "") + ".");
 
                     var subset = NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)iExp.Select(i => fieldsArr[k][i]).ToArray()).ToList();
-                    var ntS = DGFieldComparison.ResolveAutomatic(subset, iExp.Select(i => norms[i]).ToArray(), out _);
-                    DGFieldComparison.ComputeErrors(subset, out var h, out var dofs, out var errs, ntS, iExp.Select(i => speciesPerField[i]).ToArray());
+                    var ntS = ResolveAutomatic(subset, iExp.Select(i => norms[i]).ToArray(), out _);
+                    CompareWithFinest(subset, ntS, iExp.Select(i => speciesPerField[i]).ToArray(), out var h, out var dofs, out var errs);
 
                     for(int j = 0; j < iExp.Length; j++) {
                         int i = iExp[j];
@@ -273,12 +275,171 @@ namespace BoSSS.Solution.Statistic {
                             NormUsed = ntS[j],
                             ExactReference = false,
                             h = h,
-                            DOFs = dofs[name],
-                            Error = errs[name]
+                            DOFs = dofs[j],
+                            Error = errs[j]
                         };
                     }
                 }
                 return ret;
+            }
+        }
+
+        /// <summary>
+        /// Replaces the method-automatic norms (<see cref="NormType.L2"/>, <see cref="NormType.L2noMean"/>, <see cref="NormType.H1"/>)
+        /// in <paramref name="ntS"/> by the embedded variant, if all meshes are nested in the finest one (<see cref="MeshNesting.AreNested"/>),
+        /// else by the approximate variant; explicit norms are returned unchanged, except that explicit embedded norms
+        /// (e.g. <see cref="NormType.L2_embedded"/>) require nested meshes: if they are not nested, an <see cref="ArgumentException"/> is thrown.
+        /// </summary>
+        /// <param name="fields">
+        /// - outer enumeration: sequence of meshes;
+        /// - inner enumeration: a set of fields on the same mesh level
+        /// </param>
+        /// <param name="ntS">norm per field</param>
+        /// <param name="nested">
+        /// on exit, the result of the nestedness test (also false if it was not required).
+        /// </param>
+        public static NormType[] ResolveAutomatic(IList<IEnumerable<DGField>> fields, NormType[] ntS, out bool nested) {
+            nested = false;
+            bool anyAuto = ntS.Any(nt => nt.IsAutomatic());
+            bool anyEmbedded = ntS.Any(nt => nt.IsEmbedded());
+            if(!anyAuto && !anyEmbedded)
+                return ntS;
+
+            GridData[] grids = fields.Select(ff => GridHelper.ExtractGridData(ff.First().GridDat)).ToArray();
+            GridData finest = grids.OrderBy(g => g.CellPartitioning.TotalLength).Last();
+            nested = true;
+            foreach(var g in grids) {
+                if(object.ReferenceEquals(g, finest))
+                    continue;
+                if(!MeshNesting.AreNested(finest, g)) {
+                    nested = false;
+                    break;
+                }
+            }
+            if(anyEmbedded && !nested) {
+                // explicit embedded norm: requires nested meshes; all MPI ranks reach the same conclusion, since the test is collective
+                throw new ArgumentException($"The embedded comparison (norms: {ntS.Where(nt => nt.IsEmbedded()).Distinct().ToConcatString("", ", ", "")}) requires that all meshes are nested in the finest one (and not curved), see MeshNesting.AreNested; this is not the case. Use the approximate variant (e.g. NormType.L2_approximate) or the method-automatic norms (NormType.L2, L2noMean, H1).");
+            }
+            if(!anyAuto)
+                return ntS;
+            bool _nested = nested;
+            var ret = ntS.Select(nt => nt.Resolve(_nested)).ToArray();
+            Console.WriteLine($"Automatic norm selection: meshes are {(nested ? "" : "not ")}nested -> {(nested ? "embedded" : "approximate")} comparison (norms: {ret.ToConcatString("", ", ", "")}).");
+            return ret;
+        }
+
+        /// <summary>
+        /// Loads the fields <paramref name="fieldNames"/> of the timesteps <paramref name="timesteps"/>, as input for <see cref="Compute"/>.
+        /// The meshes are sorted by the number of cells (coarse to fine); of timesteps with equal number of cells, only one is kept.
+        /// </summary>
+        /// <param name="fieldNames">Identification (<see cref="DGField.Identification"/>) of the fields</param>
+        /// <param name="timesteps">timesteps on different meshes</param>
+        /// <param name="timestepIds">on exit, the ID of the timestep for each entry of the result</param>
+        /// <returns>
+        /// - outer enumeration: sequence of meshes, coarse to fine;
+        /// - inner enumeration: the fields, in the order of <paramref name="fieldNames"/>
+        /// </returns>
+        public static List<IEnumerable<DGField>> LoadFields(IEnumerable<string> fieldNames, IEnumerable<ITimestepInfo> timesteps, out Guid[] timestepIds) {
+            if(fieldNames == null || fieldNames.Count() <= 0)
+                throw new ArgumentException("empty list of field names.");
+            if(timesteps == null || timesteps.Count() < 1)
+                throw new ArgumentException("no timesteps specified.");
+            var names = fieldNames.ToArray();
+            var items = timesteps.Select(ts => (ts.ID, fields: (IEnumerable<DGField>)names.Select(name => ts.Fields.Single(f => f.Identification == name)).ToArray()))
+                .OrderBy(x => x.fields.First().GridDat.CellPartitioning.TotalLength).ToList();
+            while(items.Count >= 2
+                && items[items.Count - 1].fields.First().GridDat.CellPartitioning.TotalLength == items[items.Count - 2].fields.First().GridDat.CellPartitioning.TotalLength)
+                items.RemoveAt(items.Count - 2);
+            timestepIds = items.Select(x => x.ID).ToArray();
+            return items.Select(x => x.fields).ToList();
+        }
+
+        /// <summary>
+        /// Experimental convergence: error of each field on each mesh, except for the finest, with respect to the solution on the finest mesh
+        /// (the meshes are sorted by the number of cells; of meshes with equal number of cells, only one is kept).
+        /// </summary>
+        /// <param name="fields">
+        /// - outer enumeration: sequence of meshes;
+        /// - inner enumeration: the fields on that mesh level; the same fields on all meshes
+        /// </param>
+        /// <param name="nts">norm for each field; must not be method-automatic (<see cref="ResolveAutomatic"/>)</param>
+        /// <param name="species">XDG fields: the species taking part, for each field, see <see cref="SelectSpecies"/>; null: all</param>
+        /// <param name="h">on exit, the mesh sizes (<see cref="MeshSize"/>) of all meshes but the finest</param>
+        /// <param name="dofs">on exit, for each field the DOFs (<see cref="GetDOFs"/>) of the meshes, correlates with <paramref name="h"/></param>
+        /// <param name="errors">on exit, for each field the errors, correlates with <paramref name="h"/></param>
+        static void CompareWithFinest(IList<IEnumerable<DGField>> fields, NormType[] nts, string[][] species,
+            out double[] h, out long[][] dofs, out double[][] errors) {
+            using(var tr = new FuncTrace()) {
+                // sort by mesh resolution, filter equal meshes
+                var sorted = fields.Select(ff => ff.ToArray()).OrderBy(ff => ff[0].GridDat.CellPartitioning.TotalLength).ToList();
+                while(sorted.Count >= 2
+                    && sorted[sorted.Count - 1][0].GridDat.CellPartitioning.TotalLength == sorted[sorted.Count - 2][0].GridDat.CellPartitioning.TotalLength)
+                    sorted.RemoveAt(sorted.Count - 2);
+
+                int NoOfMeshes = sorted.Count;
+                int NoOfFields = nts.Length;
+                if(NoOfMeshes < MinimumNumberOfMeshes(false))
+                    throw new ArgumentException($"At least {MinimumNumberOfMeshes(false)} different meshes required for the experimental convergence, got {NoOfMeshes}.");
+                if(sorted.Any(ff => ff.Length != NoOfFields))
+                    throw new ArgumentException("mismatch between the number of fields and the number of norms.");
+                for(int i = 0; i < NoOfFields; i++) {
+                    string name = sorted[0][i].Identification;
+                    if(sorted.Any(ff => ff[i].Identification != name))
+                        throw new ArgumentException($"DG Field identifications must match on all mesh levels in order to be correlated (field no. {i}, '{name}').");
+                }
+
+                var gDataS = sorted.Select(ff => GridHelper.ExtractGridData(ff[0].GridDat)).ToArray();
+                int[][] Fine2Coarse = null; // only required for the embedded norms
+                if(nts.Any(nt => nt.IsEmbedded())) {
+                    Fine2Coarse = new int[NoOfMeshes - 1][];
+                    for(int iLevel = 0; iLevel < NoOfMeshes - 1; iLevel++)
+                        FieldInjection.ComputeFine2CoarseMap(gDataS.Last(), gDataS[iLevel], out Fine2Coarse[iLevel]);
+                }
+
+                h = (NoOfMeshes - 1).ForLoop(iLevel => gDataS[iLevel].Cells.h_minGlobal);
+                dofs = new long[NoOfFields][];
+                errors = new double[NoOfFields][];
+                for(int i = 0; i < NoOfFields; i++) {
+                    DGField fine = sorted.Last()[i];
+                    string[] spc = species?[i];
+                    dofs[i] = new long[NoOfMeshes - 1];
+                    errors[i] = new double[NoOfMeshes - 1];
+
+                    for(int iLevel = 0; iLevel < NoOfMeshes - 1; iLevel++) {
+                        DGField coarse = sorted[iLevel][i];
+                        tr.Info($"Computing error ({nts[i]}) of '{fine.Identification}' on level {iLevel} ...");
+                        dofs[i][iLevel] = GetDOFs(coarse);
+
+                        switch(nts[i]) {
+                            case NormType.L2_approximate:
+                                errors[i][iLevel] = coarse.L2Distance(fine, species: spc);
+                                break;
+                            case NormType.L2noMean_approximate:
+                                errors[i][iLevel] = coarse.L2Distance(fine, IgnoreMeanValue: true, species: spc);
+                                break;
+                            case NormType.H1_approximate:
+                                errors[i][iLevel] = coarse.H1Distance(fine, spc);
+                                break;
+
+                            case NormType.L2_embedded:
+                            case NormType.L2noMean_embedded:
+                            case NormType.H1_embedded: {
+                                    DGField error = fine.CloneAs();
+                                    error.Acc(-1.0, FieldInjection.Inject(coarse, fine, Fine2Coarse[iLevel], fine.Identification + "-inj-" + iLevel));
+                                    switch(nts[i]) {
+                                        case NormType.L2_embedded: errors[i][iLevel] = (error is XDGField xe) ? xe.L2NormSpeciesSubset(spc) : error.L2Norm(); break;
+                                        case NormType.L2noMean_embedded: errors[i][iLevel] = error.L2Norm_IgnoreMean(null, spc); break;
+                                        default: errors[i][iLevel] = error.H1Norm(null, spc); break;
+                                    }
+                                    break;
+                                }
+
+                            default:
+                                throw new ArgumentException($"Norm {nts[i]} is not resolved (method-automatic) or not supported; see {nameof(ResolveAutomatic)}.");
+                        }
+                        tr.Info($"done (error is {errors[i][iLevel]:0.####E-00}, DOFs {dofs[i][iLevel]}, h {h[iLevel]}).");
+                    }
+                }
             }
         }
     }

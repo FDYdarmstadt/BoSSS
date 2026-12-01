@@ -17,7 +17,7 @@ namespace BoSSS.Application.XDGTest {
 
     /// <summary>
     /// Tests of the norms used for spatial convergence studies with XDG fields
-    /// (<see cref="DGFieldComparison"/>, <see cref="DGField_Norms"/>; project `.agent/kummer/spatial-convergence-refact`, Milestone 1).
+    /// (<see cref="SpatialConvergenceAnalysis"/>, <see cref="DGField_Norms"/>; project `.agent/kummer/spatial-convergence-refact`, Milestone 1).
     ///
     /// Setup: nested Cartesian meshes on $[-1,1]^2$, two species separated by the straight, tilted interface
     /// $\varphi = x + 0.3 y - 0.2 = 0$ (species A: $ \varphi < 0 $, $|A| = 2.4$, $|B| = 1.6$).
@@ -89,7 +89,18 @@ namespace BoSSS.Application.XDGTest {
         }
 
         /// <summary>
-        /// Embedded and approximate comparison (<see cref="DGFieldComparison.ComputeErrors(IList{IEnumerable{DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]}, NormType[])"/>)
+        /// Experimental convergence (finest mesh is the reference) for each field, in the form used by the tests below;
+        /// norm for each field, see <see cref="SpatialConvergenceAnalysis.Compute"/>.
+        /// </summary>
+        static void Errors(IList<IEnumerable<DGField>> fields, out double[] h, out Dictionary<string, long[]> dofs, out Dictionary<string, double[]> errors, NormType[] norms) {
+            var res = SpatialConvergenceAnalysis.Compute(fields, norms);
+            h = res[0].h;
+            dofs = res.ToDictionary(r => r.FieldName, r => r.DOFs);
+            errors = res.ToDictionary(r => r.FieldName, r => r.Error);
+        }
+
+        /// <summary>
+        /// Embedded and approximate comparison (<see cref="SpatialConvergenceAnalysis.Compute"/>)
         /// of XDG fields on three nested meshes must yield the same errors in the L2, L2-without-mean and H1 norm
         /// (one call, with a different norm per field).
         /// </summary>
@@ -108,8 +119,8 @@ namespace BoSSS.Application.XDGTest {
             var normsEmb = new[] { NormType.L2_embedded, NormType.L2noMean_embedded, NormType.H1_embedded };
             var normsApx = new[] { NormType.L2_approximate, NormType.L2noMean_approximate, NormType.H1_approximate };
 
-            DGFieldComparison.ComputeErrors(fields, out var hEmb, out var dofEmb, out var errEmb, normsEmb);
-            DGFieldComparison.ComputeErrors(fields, out var hApx, out var dofApx, out var errApx, normsApx);
+            Errors(fields, out var hEmb, out var dofEmb, out var errEmb, normsEmb);
+            Errors(fields, out var hApx, out var dofApx, out var errApx, normsApx);
 
             for(int iLevel = 0; iLevel < resS.Length - 1; iLevel++) {
                 Assert.AreEqual(hEmb[iLevel], hApx[iLevel], 1.0e-14, "mesh size mismatch between embedded and approximate");
@@ -219,7 +230,7 @@ namespace BoSSS.Application.XDGTest {
 
             bool caught = false;
             try {
-                DGFieldComparison.ResolveAutomatic(fields, new[] { NormType.L2_embedded }, out _);
+                SpatialConvergenceAnalysis.ResolveAutomatic(fields, new[] { NormType.L2_embedded }, out _);
             } catch(ArgumentException e) {
                 Console.WriteLine("expected: " + e.Message);
                 caught = e.Message.Contains("nested");
@@ -232,7 +243,7 @@ namespace BoSSS.Application.XDGTest {
             Assert.AreEqual(mpiSize, (caught ? 1 : 0).MPISum(), "explicit embedded norm on non-nested meshes must throw on all ranks");
 
             // automatic norm: approximate comparison, no exception
-            var nt = DGFieldComparison.ResolveAutomatic(fields, new[] { NormType.L2 }, out bool nested);
+            var nt = SpatialConvergenceAnalysis.ResolveAutomatic(fields, new[] { NormType.L2 }, out bool nested);
             Assert.IsFalse(nested);
             Assert.AreEqual(NormType.L2_approximate, nt[0]);
         }
@@ -271,7 +282,7 @@ namespace BoSSS.Application.XDGTest {
             Dictionary<string, double[]> errS = null;
             bool caught = false;
             try {
-                DGFieldComparison.ComputeErrors(fields, out hS, out dofS, out errS, norms);
+                Errors(fields, out hS, out dofS, out errS, norms);
             } catch(NotSupportedException e) when(mpiSize > 1) {
                 Console.WriteLine("MPI-parallel run, non-nested meshes: " + e.Message);
                 caught = true;
@@ -319,11 +330,11 @@ namespace BoSSS.Application.XDGTest {
             var bF = CreateXDGSpace(10, p, 5);
             var gdC = (GridData)bC.GridDat;
             var gdF = (GridData)bF.GridDat;
-            DGFieldComparisonEmbedded.ComputeFine2CoarseMap(gdF, gdC, out int[] Fine2Coarse);
+            FieldInjection.ComputeFine2CoarseMap(gdF, gdC, out int[] Fine2Coarse);
 
             var uC = ProjectTestField(bC, "u");
             var uInj = new XDGField(bF, "uInj");
-            DGFieldComparisonEmbedded.InjectXDGField(Fine2Coarse, uInj, uC);
+            FieldInjection.InjectXDGField(Fine2Coarse, uInj, uC);
 
             foreach(bool shiftBothSpecies in new[] { true, false }) {
                 // fine field: injected coarse field, plus a constant on both species or on species A only

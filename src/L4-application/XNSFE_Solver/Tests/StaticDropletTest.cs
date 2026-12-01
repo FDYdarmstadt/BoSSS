@@ -56,14 +56,14 @@ namespace BoSSS.Application.XNSFE_Solver.Tests {
                 }
             }
 
-            DGFieldComparison.ComputeErrors(
-                solutionOnDifferentResolutions, out var hS, out var DOFs, out var errorS, NormType.L2_embedded);
+            var conv = SpatialConvergenceAnalysis.Compute(solutionOnDifferentResolutions, solutionOnDifferentResolutions.First().Select(f => NormType.L2_embedded).ToArray());
+            var hS = conv[0].h;
 
             Console.WriteLine("Study : " + deg + "-" + (evap ? "evap1" : "evap0") + "-Slip" + (ls.ToString("N2")) + "-Angle" + (theta.ToString("N2")));
             foreach (var fieldName in solutionOnDifferentResolutions.First().Select(f => f.Identification)) {
                 Dictionary<string, double[][]> dataGroups = new Dictionary<string, double[][]>();
                 double[] xValues = hS;
-                double[] yValues = errorS[fieldName];
+                double[] yValues = conv.Single(c => c.FieldName == fieldName).Error;
                 dataGroups.Add(deg.ToString(), new double[2][] { xValues, yValues });
                 var plt = new Plot2Ddata(dataGroups.ToArray()).WithLogX().WithLogY();
                 var reg = plt.Regression();
@@ -116,14 +116,14 @@ namespace BoSSS.Application.XNSFE_Solver.Tests {
                 }
             }
 
-            DGFieldComparison.ComputeErrors(
-                solutionOnDifferentResolutions, out var hS, out var DOFs, out var errorS, NormType.L2_embedded);
+            var conv = SpatialConvergenceAnalysis.Compute(solutionOnDifferentResolutions, solutionOnDifferentResolutions.First().Select(f => NormType.L2_embedded).ToArray());
+            var hS = conv[0].h;
 
             Console.WriteLine("Study : " + deg + "-" + (evap ? "evap1" : "evap0") + "-Slip" + (ls.ToString("N2")) + "-Angle" + (theta.ToString("N2")));
             foreach (var fieldName in solutionOnDifferentResolutions.First().Select(f => f.Identification)) {
                 Dictionary<string, double[][]> dataGroups = new Dictionary<string, double[][]>();
                 double[] xValues = hS;
-                double[] yValues = errorS[fieldName];
+                double[] yValues = conv.Single(c => c.FieldName == fieldName).Error;
                 dataGroups.Add(deg.ToString(), new double[2][] { xValues, yValues });
                 var plt = new Plot2Ddata(dataGroups.ToArray()).WithLogX().WithLogY();
                 var reg = plt.Regression();
