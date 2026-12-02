@@ -36,7 +36,7 @@ namespace BoSSS.Solution.Gnuplot {
         
         /// <summary>
         /// Executes a pre-configured Gnuplot object and saves the 
-        /// plot to a PNG file (`set terminal png`).
+        /// plot to a PNG file (`set terminal pngcairo`).
         /// </summary>
         /// <param name="gp">
         /// pre-configured Gnuplot; must already contain the data to plot.
@@ -44,7 +44,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="xRes">Horizontal resolution in pixels.</param>
         /// <param name="yRes">Vertical resolution in pixels.</param>
         /// <param name="OutfileName">Path/filename for output PNG.</param>
-        static public void SaveToGIF(this Gnuplot gp, string OutfileName, int xRes = 800, int yRes = 600) {
+        static public void SaveToPNG(this Gnuplot gp, string OutfileName, int xRes = 800, int yRes = 600) {
 
             if(xRes <= 0)
                 throw new ArgumentOutOfRangeException();
@@ -414,7 +414,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// </summary>
         static public void SaveToGIF(this Plot2Ddata[,] _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
             using (var gp = _2DData.ToGnuplot()) {
-                gp.SaveToGIF(OutfileName, xRes, yRes);
+                gp.SaveToPNG(OutfileName, xRes, yRes);
             }
         }
 
@@ -428,17 +428,42 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="OutfileName">Path/filename for output PNG.</param>
         static public void SaveToGIF(this Plot2Ddata _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
             using (var gp = _2DData.ToGnuplot()) {
-                gp.SaveToGIF(OutfileName, xRes, yRes);
+                gp.SaveToPNG(OutfileName, xRes, yRes);
             }
         }
 
         /// <summary>
         /// Writes a 2D multi-plot to Gnuplot and saves the 
-        /// plot to a PNG file ('set terminal svg').
+        /// plot to a scalable vector graphics (SVG)  file ('set terminal svg').
         /// </summary>
         static public void SaveToSVG(this Plot2Ddata[,] _2DData, string OutfileName, GnuplotPageLayout layout = null) {
             using (var gp = _2DData.ToGnuplot(layout)) {
                 gp.SaveToSVG(OutfileName);
+            }
+        }
+
+        /// <summary>
+        /// Writes a 2D plot to Gnuplot and saves the 
+        /// plot to a scalable vector graphics (SVG) file ('set terminal svg').
+        /// </summary>
+        /// <param name="_2DData">data to plot</param>
+        /// <param name="xRes">Horizontal resolution in pixels.</param>
+        /// <param name="yRes">Vertical resolution in pixels.</param>
+        /// <param name="OutfileName">Path/filename for output PNG.</param>
+        static public void SaveToSVG(this Plot2Ddata _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
+            using (var gp = _2DData.ToGnuplot()) {
+                gp.SaveToSVG(OutfileName, xRes, yRes);
+            }
+        }
+
+        /*
+        /// <summary>
+        /// Writes a 2D multi-plot to Gnuplot and saves the 
+        /// plot to a PNG file ('set terminal svg').
+        /// </summary>
+        static public void SaveToLatex(this Plot2Ddata[,] _2DData, string OutfileName, GnuplotPageLayout layout = null) {
+            using (var gp = _2DData.ToGnuplot(layout)) {
+                gp.PlotCairoLatex (OutfileName);
             }
         }
 
@@ -450,10 +475,11 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="xRes">Horizontal resolution in pixels.</param>
         /// <param name="yRes">Vertical resolution in pixels.</param>
         /// <param name="OutfileName">Path/filename for output PNG.</param>
-        static public void SaveToSVG(this Plot2Ddata _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
+        static public void SaveToLatex(this Plot2Ddata _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
             using (var gp = _2DData.ToGnuplot()) {
                 gp.SaveToSVG(OutfileName, xRes, yRes);
             }
         }
+        */
     }
 }

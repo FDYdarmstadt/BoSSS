@@ -748,14 +748,26 @@ namespace BoSSS.Solution.Gnuplot {
 
             IList<XYvalues> mergedGroups = new List<XYvalues>(this.dataGroups.Length + other.dataGroups.Length);
             mergedGroups.AddRange(this.dataGroups.Select(g => g.CloneAs()));
-            foreach (XYvalues otherGroup in other.dataGroups) {
-                if (this.dataGroups.Any(g => g.Name == otherGroup.Name)) {
-                    throw new NotSupportedException(String.Format(
-                        "Group key '{0}' exists in both data sets. This is not supported.",
-                        otherGroup.Name));
+            foreach(XYvalues otherGroup in other.dataGroups) {
+                int modCounter = 1;
+                string NameMod(string name) {
+                    if(modCounter == 1)
+                        return name;
+                    else
+                        return name + "_(" + modCounter + ")";
                 }
 
-                mergedGroups.Add(otherGroup.CloneAs());
+
+                while(this.dataGroups.Any(g => g.Name == NameMod(otherGroup.Name))) {
+                    //throw new NotSupportedException(String.Format(
+                    //    "Group key '{0}' exists in both data sets. This is not supported.",
+                    //    otherGroup.Name));
+                    modCounter++;
+                }
+
+                var otherGroupClone = otherGroup.CloneAs();
+                otherGroupClone.Name = NameMod(otherGroup.Name);
+                mergedGroups.Add(otherGroupClone);
             }
 
             Plot2Ddata result = new Plot2Ddata(mergedGroups.ToArray());
@@ -872,7 +884,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="path">
         /// Path to the file
         /// </param>
-        public void SaveToTextFile(string path) {
+        public void SaveTabularSummary(string path) {
             Console.WriteLine("Warning: Handling of logarithms still unclear in 'SaveToTextFile', Raw Data Written");
 
             // open file
@@ -1438,8 +1450,33 @@ namespace BoSSS.Solution.Gnuplot {
         }
 
 
+        /// <summary>
+        /// saves a JSON-serialized version of this object in file <paramref name="FileName"/>
+        /// </summary>
+        public void SaveToTextFile(string FileName) {
+            File.WriteAllText(FileName, Serialize());
+        }
 
-        
+        /// <summary>
+        /// conversion of this object into a JSON stream
+        /// </summary>
+        public string Serialize() {
+            return ilPSP.ConfigFileIOUtils.Serialize(this);
+        }
+
+        /// <summary>
+        /// loads a <see cref="Plot2Ddata"/> object from JSON serialized file
+        /// </summary>
+        public static Plot2Ddata LoadFromTextFile(string FileName) {
+            return Deserialize(File.ReadAllText(FileName));
+        }
+
+        /// <summary>
+        /// loads a <see cref="Plot2Ddata"/> object from a JSON string representation
+        /// </summary>
+        public static Plot2Ddata Deserialize(string JsonRepresentation) {
+            return ilPSP.ConfigFileIOUtils.Deserialize<Plot2Ddata>(JsonRepresentation);
+        }
 
     }
 }

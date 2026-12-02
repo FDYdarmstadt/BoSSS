@@ -185,23 +185,28 @@ namespace BoSSS.Solution.Statistic {
                 }
 
                 if(options.WritePlot) {
-                    var plt = new BoSSS.Solution.Gnuplot.Plot2Ddata();
-                    plt.LogX = true;
-                    plt.LogY = true;
-                    plt.Title = Title;
-                    int cnt = 0;
-                    var allPoints = Enum.GetValues(typeof(PointTypes));
-                    var allColors = Enum.GetValues(typeof(LineColors));
-                    for(int i = 0; i < NoOfFields; i++) {
-                        var ttt = expectedRegressionModels[i];
-                        plt.AddDataGroup(ttt.FieldName + "-" + ttt.normType.ToString(), hS[i], errorS[i]);
-                        plt.dataGroups.Last().Format.PointType = (PointTypes)allPoints.GetValue(cnt % allPoints.Length);
-                        plt.dataGroups.Last().Format.LineColor = (LineColors)allColors.GetValue(cnt % allColors.Length);
-                        cnt++;
-                    }
+                    try {
+                        var plt = new BoSSS.Solution.Gnuplot.Plot2Ddata();
+                        plt.LogX = true;
+                        plt.LogY = true;
+                        plt.Title = Title;
+                        int cnt = 0;
+                        var allPoints = Enum.GetValues(typeof(PointTypes));
+                        var allColors = Enum.GetValues(typeof(LineColors));
+                        for(int i = 0; i < NoOfFields; i++) {
+                            var ttt = expectedRegressionModels[i];
+                            plt.AddDataGroup(ttt.FieldName + "-" + ttt.normType.ToString(), hS[i], errorS[i]);
+                            plt.dataGroups.Last().Format.PointType = (PointTypes)allPoints.GetValue(cnt % allPoints.Length);
+                            plt.dataGroups.Last().Format.LineColor = (LineColors)allColors.GetValue(cnt % allColors.Length);
+                            cnt++;
+                        }
 
-                    string DateNtime = DateTime.Now.ToString("yyyyMMMdd_HHmmss");
-                    plt.SaveToSVG($"Convergence-{DateNtime}.svg");
+                        string DateNtime = DateTime.Now.ToString("yyyyMMMdd_HHmmss");
+                        plt.SaveToSVG($"Convergence-{DateNtime}.svg");
+                        plt.SaveToTextFile($"Convergence-{DateNtime}.json");
+                    } catch (Exception e) {
+                        Console.Error.WriteLine("during saving plots: " + e);
+                    }
                 }
 
                 for(int i = 0; i < NoOfFields; i++) {
