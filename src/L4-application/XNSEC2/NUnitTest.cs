@@ -764,7 +764,7 @@ namespace BoSSS.Application.XNSEC {
 
 
 
-                BoSSS.Solution.Statistic.ConvergenceTest.SolverConvergenceTest_Experimental(
+                BoSSS.Solution.Statistic.ConvergenceTest.SolverConvergenceTest(
                     CS,
                     "Experimental Convergence",
                     (D + 1).ForLoop(iVar => (iVar < D ? VariableNames.Velocity_d(iVar) : VariableNames.Pressure,

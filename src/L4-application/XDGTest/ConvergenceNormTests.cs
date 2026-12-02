@@ -17,7 +17,7 @@ namespace BoSSS.Application.XDGTest {
 
     /// <summary>
     /// Tests of the norms used for spatial convergence studies with XDG fields
-    /// (<see cref="DGFieldComparison"/>, <see cref="DGField_Norms"/>; project `.agent/kummer/spatial-convergence-refact`, Milestone 1).
+    /// (<see cref="SpatialConvergenceAnalysis"/>, <see cref="DGField_Norms"/>; project `.agent/kummer/spatial-convergence-refact`, Milestone 1).
     ///
     /// Setup: nested Cartesian meshes on $[-1,1]^2$, two species separated by the straight, tilted interface
     /// $\varphi = x + 0.3 y - 0.2 = 0$ (species A: $ \varphi < 0 $, $|A| = 2.4$, $|B| = 1.6$).
@@ -89,7 +89,18 @@ namespace BoSSS.Application.XDGTest {
         }
 
         /// <summary>
-        /// Embedded and approximate comparison (<see cref="DGFieldComparison.ComputeErrors(IList{IEnumerable{DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]}, NormType[])"/>)
+        /// Experimental convergence (finest mesh is the reference) for each field, in the form used by the tests below;
+        /// norm for each field, see <see cref="SpatialConvergenceAnalysis.Compute"/>.
+        /// </summary>
+        static void Errors(IList<IEnumerable<DGField>> fields, out double[] h, out Dictionary<string, long[]> dofs, out Dictionary<string, double[]> errors, NormType[] norms) {
+            var res = SpatialConvergenceAnalysis.Compute(fields, norms);
+            h = res[0].h;
+            dofs = res.ToDictionary(r => r.FieldName, r => r.DOFs);
+            errors = res.ToDictionary(r => r.FieldName, r => r.Error);
+        }
+
+        /// <summary>
+        /// Embedded and approximate comparison (<see cref="SpatialConvergenceAnalysis.Compute"/>)
         /// of XDG fields on three nested meshes must yield the same errors in the L2, L2-without-mean and H1 norm
         /// (one call, with a different norm per field).
         /// </summary>
@@ -108,8 +119,8 @@ namespace BoSSS.Application.XDGTest {
             var normsEmb = new[] { NormType.L2_embedded, NormType.L2noMean_embedded, NormType.H1_embedded };
             var normsApx = new[] { NormType.L2_approximate, NormType.L2noMean_approximate, NormType.H1_approximate };
 
-            DGFieldComparison.ComputeErrors(fields, out var hEmb, out var dofEmb, out var errEmb, normsEmb);
-            DGFieldComparison.ComputeErrors(fields, out var hApx, out var dofApx, out var errApx, normsApx);
+            Errors(fields, out var hEmb, out var dofEmb, out var errEmb, normsEmb);
+            Errors(fields, out var hApx, out var dofApx, out var errApx, normsApx);
 
             for(int iLevel = 0; iLevel < resS.Length - 1; iLevel++) {
                 Assert.AreEqual(hEmb[iLevel], hApx[iLevel], 1.0e-14, "mesh size mismatch between embedded and approximate");
@@ -203,6 +214,45 @@ namespace BoSSS.Application.XDGTest {
         }
 
         /// <summary>
+        /// An explicitly requested embedded norm on non-nested meshes must fail with a clear message (SPEC M2.3), on all MPI ranks;
+        /// the automatic norm falls back to the approximate comparison.
+        /// </summary>
+        [Test]
+        public static void ExplicitEmbedded_NonNested_Throws() {
+            var fields = new List<IEnumerable<DGField>>();
+            foreach(int res in new[] { 5, 7, 11 }) {
+                var Nodes = GenericBlas.Linspace(-1, 1, res + 1);
+                var gdat = Grid2D.Cartesian2DGrid(Nodes, Nodes).GridData;
+                var u = new SinglePhaseField(new Basis(gdat, 2), "u");
+                u.ProjectField((Func<double[], double>)uA);
+                fields.Add(new DGField[] { u });
+            }
+
+            bool caught = false;
+            try {
+                SpatialConvergenceAnalysis.ResolveAutomatic(fields, new[] { NormType.L2_embedded }, out _);
+            } catch(ArgumentException e) {
+                Console.WriteLine("expected: " + e.Message);
+                caught = e.Message.Contains("nested");
+            } catch(NotSupportedException e) when(((GridData)fields[0].First().GridDat).MpiSize > 1) {
+                // MPI-parallel: non-nested meshes cannot be compared at all, see DG_Approximate_NonNested_Regression
+                Console.WriteLine("MPI-parallel run: " + e.Message);
+                caught = true;
+            }
+            int mpiSize = ((GridData)fields[0].First().GridDat).MpiSize;
+            Assert.AreEqual(mpiSize, (caught ? 1 : 0).MPISum(), "explicit embedded norm on non-nested meshes must throw on all ranks");
+
+            // MPI-parallel: non-nested meshes cannot be distributed consistently, so the nestedness test itself throws (on all ranks), see above
+            if(mpiSize > 1)
+                return;
+
+            // automatic norm: approximate comparison, no exception
+            var nt = SpatialConvergenceAnalysis.ResolveAutomatic(fields, new[] { NormType.L2 }, out bool nested);
+            Assert.IsFalse(nested);
+            Assert.AreEqual(NormType.L2_approximate, nt[0]);
+        }
+
+        /// <summary>
         /// Regression test for the approximate comparison of conventional DG fields on **non-nested** meshes
         /// (quadrature on the coarse mesh, see <see cref="DGField_Norms.L2Distance(ConventionalDGField, ConventionalDGField, bool, Foundation.Quadrature.CellQuadratureScheme)"/>);
         /// the reference values were computed with the implementation before the refactoring (commit 5287aeeb97) and must be reproduced up to round-off.
@@ -236,7 +286,7 @@ namespace BoSSS.Application.XDGTest {
             Dictionary<string, double[]> errS = null;
             bool caught = false;
             try {
-                DGFieldComparison.ComputeErrors(fields, out hS, out dofS, out errS, norms);
+                Errors(fields, out hS, out dofS, out errS, norms);
             } catch(NotSupportedException e) when(mpiSize > 1) {
                 Console.WriteLine("MPI-parallel run, non-nested meshes: " + e.Message);
                 caught = true;
@@ -284,11 +334,11 @@ namespace BoSSS.Application.XDGTest {
             var bF = CreateXDGSpace(10, p, 5);
             var gdC = (GridData)bC.GridDat;
             var gdF = (GridData)bF.GridDat;
-            DGFieldComparisonEmbedded.ComputeFine2CoarseMap(gdF, gdC, out int[] Fine2Coarse);
+            FieldInjection.ComputeFine2CoarseMap(gdF, gdC, out int[] Fine2Coarse);
 
             var uC = ProjectTestField(bC, "u");
             var uInj = new XDGField(bF, "uInj");
-            DGFieldComparisonEmbedded.InjectXDGField(Fine2Coarse, uInj, uC);
+            FieldInjection.InjectXDGField(Fine2Coarse, uInj, uC);
 
             foreach(bool shiftBothSpecies in new[] { true, false }) {
                 // fine field: injected coarse field, plus a constant on both species or on species A only
@@ -321,6 +371,86 @@ namespace BoSSS.Application.XDGTest {
                 Assert.AreEqual(expL2noMean, embL2noMean, Math.Sqrt(tol), "embedded L2noMean"); // sqrt, since the norm is computed as the root of a difference
                 Assert.AreEqual(expL2noMean, apxL2noMean, Math.Sqrt(tol), "approximate L2noMean");
                 Assert.AreEqual(apxL2noMean, apxL2noMean_dispatch, 1.0e-12, "approximate L2noMean, dispatcher, swapped arguments");
+            }
+        }
+
+        /// <summary>
+        /// two fields on each mesh (the same field, with different identification), so that two norms can be computed in one call
+        /// </summary>
+        static List<IEnumerable<DGField>> TwoCopies(List<IEnumerable<DGField>> fields) {
+            return fields.Select(ff => {
+                var u1 = ff.First();
+                var u2 = u1.CloneAs();
+                u2.Identification = u1.Identification + "_2";
+                return (IEnumerable<DGField>)new DGField[] { u1, u2 };
+            }).ToList();
+        }
+
+        /// <summary>
+        /// Species selection (<see cref="SpatialConvergenceAnalysis.SelectSpecies"/>): the exact-solution, embedded and approximate comparison must behave the same.
+        /// The field is a constant in species A and zero in species B ("B is not solved for", like the solid of an immersed boundary);
+        /// the error is a constant `c` in A and zero in B, so that
+        /// - L2 is $c \sqrt{|A|}$ for every species selection that contains A,
+        /// - L2noMean is 0 if only A takes part (automatic selection, or explicit `{"A"}`), and $c \sqrt{|A||B|/|\Omega|}$ if B takes part (explicit `{"A","B"}`),
+        ///   since the volume of B dilutes the mean value.
+        /// </summary>
+        [Test]
+        public static void XDG_SpeciesSelection([Values(1)] int p) {
+            int[] resS = new[] { 4, 8, 16 };
+            double[] cS = new[] { 0.7, 0.35, 0.0 }; // field in A on mesh k: 1 + cS[k]; the finest mesh is the reference
+            const double cExact = 0.4;
+
+            // fields[k][0] on mesh k
+            var fields = new List<IEnumerable<DGField>>();
+            for(int k = 0; k < resS.Length; k++) {
+                var b = CreateXDGSpace(resS[k], p, resS[0]);
+                var u = new XDGField(b, "u");
+                u.GetSpeciesShadowField("A").AccConstant(1.0 + cS[k], b.Tracker.Regions.GetSpeciesMask("A"));
+                fields.Add(new DGField[] { u });
+            }
+
+            double L2_A(double c) => c * Math.Sqrt(AreaA);
+            double L2noMean_AB(double c) => c * Math.Sqrt(AreaA * AreaB / (AreaA + AreaB));
+            double tol = Math.Sqrt(1.0e-9);
+
+            // species selection: automatic and explicit
+            var sel = SpatialConvergenceAnalysis.SelectSpecies(fields.Select(ff => ff.ToArray()).ToArray(), null, null);
+            Assert.AreEqual(new[] { "A" }, sel[0], "automatic selection must leave out B (field is zero there, no exact solution)");
+            sel = SpatialConvergenceAnalysis.SelectSpecies(fields.Select(ff => ff.ToArray()).ToArray(), null, new[] { "A", "B" });
+            Assert.AreEqual(new[] { "A", "B" }, sel[0], "explicit selection");
+            Assert.Throws<ArgumentException>(() => SpatialConvergenceAnalysis.SelectSpecies(fields.Select(ff => ff.ToArray()).ToArray(), null, new[] { "Z" }), "unknown species");
+
+            // 1. experimental convergence: embedded (nested meshes) and approximate
+            foreach(var species in new string[][] { null, new[] { "A" }, new[] { "A", "B" } }) {
+                bool bIn = species != null && species.Contains("B");
+                foreach(var methodNorms in new[] { (NormType.L2_embedded, NormType.L2noMean_embedded), (NormType.L2_approximate, NormType.L2noMean_approximate) }) {
+                    // two copies of the field, one per norm
+                    var f2 = TwoCopies(fields);
+                    var res = SpatialConvergenceAnalysis.Compute(f2, new[] { methodNorms.Item1, methodNorms.Item2 }, null, -1, species);
+                    for(int k = 0; k < resS.Length - 1; k++) {
+                        Assert.AreEqual(L2_A(cS[k]), res[0].Error[k], tol, $"{methodNorms.Item1}, species {(species == null ? "auto" : string.Join(",", species))}, mesh {k}");
+                        double expNoMean = bIn ? L2noMean_AB(cS[k]) : 0.0;
+                        Assert.AreEqual(expNoMean, res[1].Error[k], tol, $"{methodNorms.Item2}, species {(species == null ? "auto" : string.Join(",", species))}, mesh {k}");
+                    }
+                }
+            }
+
+            // 2. exact solution: A: 1 + cExact + (nothing for B, i.e. 0.0 by convention)
+            ScalarFunction exA = (MultidimensionalArray X, MultidimensionalArray O) => O.SetAll(1.0 + cExact);
+            Func<string, ScalarFunction> exact = spc => (spc == "A") ? exA : null;
+            foreach(var species in new string[][] { null, new[] { "A" }, new[] { "A", "B" } }) {
+                bool bIn = species != null && species.Contains("B");
+                // the field on mesh k is 1 + cS[k] in A, i.e. the error is |cS[k] - cExact| in A
+                var f2 = TwoCopies(fields);
+                var ex = new Func<string, ScalarFunction>[][] { resS.Select(_ => exact).ToArray(), resS.Select(_ => exact).ToArray() };
+                var res = SpatialConvergenceAnalysis.Compute(f2, new[] { NormType.L2, NormType.L2noMean }, ex, -1, species);
+                Assert.IsTrue(res[0].ExactReference && res[1].ExactReference, "exact solution must be used");
+                for(int k = 0; k < resS.Length; k++) {
+                    double dk = Math.Abs(cS[k] - cExact);
+                    Assert.AreEqual(L2_A(dk), res[0].Error[k], tol, $"exact L2, species {(species == null ? "auto" : string.Join(",", species))}, mesh {k}");
+                    double expNoMean = bIn ? L2noMean_AB(dk) : 0.0;
+                    Assert.AreEqual(expNoMean, res[1].Error[k], tol, $"exact L2noMean, species {(species == null ? "auto" : string.Join(",", species))}, mesh {k}");
+                }
             }
         }
     }

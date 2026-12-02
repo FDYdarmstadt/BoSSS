@@ -593,10 +593,14 @@ namespace BoSSS.Foundation.IO {
 
                 var allInfo = Directory.GetFiles(sessFolderPath, "Session.info*");
                 List<DateTime> fileTimes = allInfo.Select(filepath => File.GetLastWriteTime(filepath)).ToList();
-                var t = fileTimes.Max();
-                //string entityFilePath = Path.Combine(sessFolderPath, "Session.info");
-                //var t = File.GetLastWriteTime(entityFilePath);
-                return t;
+                if(fileTimes.Any()) {
+                    var t = fileTimes.Max();
+                    //string entityFilePath = Path.Combine(sessFolderPath, "Session.info");
+                    //var t = File.GetLastWriteTime(entityFilePath);
+                    return t;
+                } else {
+                    return default(DateTime);
+                }
             } catch (Exception) {
                 Console.WriteLine("Error at loading of session:"+ session.ID);
                 throw;

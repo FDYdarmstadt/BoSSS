@@ -653,7 +653,8 @@ namespace BoSSS.Application.BoSSSpad {
         /// <paramref name="fieldName"/> in the given
         /// <paramref name="timesteps"/> by computing the errors with respect
         /// to the solution on the finest corresponding grid by making use of
-        /// <see cref="BoSSS.Solution.Statistic.DGFieldComparison.ComputeErrors(IList{IEnumerable{DGField}}, out double[], out Dictionary{string, long[]}, out Dictionary{string, double[]}, NormType)"/>.
+        /// <see cref="SpatialConvergenceAnalysis.Compute"/> (the engine of the spatial convergence study).
+        /// For the species selection of XDG fields, see <paramref name="species"/>. At least 3 meshes per polynomial degree are required.
         /// The result is then grouped according to the polynomial degree of field
         /// <paramref name="fieldName"/>.
         /// </summary>
@@ -671,6 +672,9 @@ namespace BoSSS.Application.BoSSSpad {
         /// <param name="normType">
         /// H1, L2, etc.
         /// </param>
+        /// <param name="species">
+        /// XDG fields only: names of the species taking part in the error, null: automatic selection, see <see cref="SpatialConvergenceAnalysis.SelectSpecies"/>.
+        /// </param>
         /// <returns>
         /// A data set containing information about the grid resolution and the
         /// corresponding errors with respect to the finest corresponding grid,
@@ -679,39 +683,27 @@ namespace BoSSS.Application.BoSSSpad {
         /// estimated error of zero (by definition) and is thus excluded from
         /// the result.
         /// </returns>
-        public static Plot2Ddata ToEstimatedGridConvergenceData(this IEnumerable<ITimestepInfo> timesteps, string fieldName, bool xAxis_Is_hOrDof = true, NormType normType = NormType.L2_approximate) {
+        public static Plot2Ddata ToEstimatedGridConvergenceData(this IEnumerable<ITimestepInfo> timesteps, string fieldName, bool xAxis_Is_hOrDof = true, NormType normType = NormType.L2_approximate, string[] species = null) {
             using (var tr = new FuncTrace()) {
                 Dictionary<string, double[][]> dataGroups = new Dictionary<string, double[][]>();
                 foreach (var group in timesteps.GroupBy(t => t.Fields.Find(fieldName).Basis.Degree)) {
                     tr.Info($"ToEstimatedGridConvergenceData {fieldName}...");
-                    Dictionary<string, long[]> DOFs;
-                    Dictionary<string, double[]> errors;
-                    double[] resolution;
-                    Guid[] tsiIds;
-                                        
-                    DGFieldComparison.ComputeErrors(new string[] { fieldName },
-                            group.ToArray(),
-                            out resolution,
-                            out DOFs,
-                            out errors,
-                            out tsiIds,
-                            normType);
 
+                    // the one engine for spatial convergence, no exact solution: the finest mesh is the reference
+                    var fields = group.Select(t => (IEnumerable<DGField>)new DGField[] { t.Fields.Find(fieldName) }).ToList();
+                    int minMeshes = SpatialConvergenceAnalysis.MinimumNumberOfMeshes(false);
+                    if (fields.Count < minMeshes) {
+                        Console.WriteLine($"Warning: '{fieldName}', p={group.Key}: only {fields.Count} resolution(s), at least {minMeshes} required for the estimated convergence; skipping.");
+                        continue;
+                    }
+                    var res = SpatialConvergenceAnalysis.Compute(fields, new[] { normType }, species: species)[0];
 
                     double dim = timesteps.First().Grid.SpatialDimension;
+                    Debug.Assert(res.Error.Length == res.h.Length);
+                    Debug.Assert(res.DOFs.Length == res.h.Length);
 
-                    Debug.Assert(errors.ContainsKey(fieldName));
-                    Debug.Assert(errors[fieldName].Length == resolution.Length);
-
-                    Debug.Assert(DOFs.ContainsKey(fieldName));
-                    Debug.Assert(DOFs[fieldName].Length == resolution.Length);
-
-                    //double[][] resolutionsAndErrors = new double[2][] {
-                    //    xAxis_Is_hOrDof ? resolution : DOFs[fieldName].Select(ix => (double)ix).ToArray(),
-                    //    errors[fieldName] };
-
-                    double[] xValues = xAxis_Is_hOrDof ? resolution : DOFs[fieldName].Select(ix => Math.Pow((double)ix, 1.0 / dim)).ToArray();
-                    double[] yValues = errors[fieldName];
+                    double[] xValues = xAxis_Is_hOrDof ? res.h : res.DOFs.Select(ix => Math.Pow((double)ix, 1.0 / dim)).ToArray();
+                    double[] yValues = res.Error;
                     if (xAxis_Is_hOrDof == false)
                         // data is sorted according to mesh width, this may not be equal to sorting according to No. of. DOF 
                         Array.Sort(xValues, yValues);

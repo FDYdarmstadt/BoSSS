@@ -98,7 +98,7 @@ namespace BoSSS.Application.CahnHilliard.Tests {
 
 
             if (pDeg == 2) {
-                ConvergenceTest.SolverConvergenceTest_Experimental(
+                ConvergenceTest.SolverConvergenceTest(
                      Controls,
                      "CahnHilliard",
                      ("c", NormType.L2_embedded, 2.5, -1.1137827966318687, 0.2),
