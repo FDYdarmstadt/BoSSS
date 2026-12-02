@@ -104,6 +104,12 @@ namespace ilPSP.LinSolvers.PETSc {
             return MatrixInput;
         }
 
+        /// <summary>
+        /// Whether a nonzero <c>x</c> passed to <see cref="Solve"/> is used as initial guess (<c>KSPSetInitialGuessNonzero</c>);
+        /// false for direct solvers, since PETSc's <c>KSPPREONLY</c> rejects a nonzero initial guess.
+        /// </summary>
+        protected virtual bool UsesInitialGuess => true;
+
         /// <summary>Defines one distributed square matrix and creates its KSP.</summary>
         public void DefineMatrix(IMutableMatrixEx matrix) {
             using(var tr = new FuncTrace("PETSC2_DefineMatrix")) {
@@ -172,7 +178,7 @@ namespace ilPSP.LinSolvers.PETSc {
                 MPICollectiveWatchDog.Watch(csMPI.Raw._COMM.WORLD);
                 CopyToNativeVector(m_Solution, x);
                 CopyToNativeVector(m_RightHandSide, rhs);
-                Check(m_Native.SetKspInitialGuessNonzero(m_Ksp, ContainsNonzero(x) ? 1 : 0), "PETSc KSPSetInitialGuessNonzero");
+                Check(m_Native.SetKspInitialGuessNonzero(m_Ksp, UsesInitialGuess && ContainsNonzero(x) ? 1 : 0), "PETSc KSPSetInitialGuessNonzero");
 
                 var stopwatch = Stopwatch.StartNew();
                 Check(m_Native.SolveKsp(m_Ksp, m_RightHandSide, m_Solution), "PETSc KSPSolve");
