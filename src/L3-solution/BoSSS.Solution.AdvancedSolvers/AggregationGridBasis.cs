@@ -29,6 +29,7 @@ using ilPSP.Tracing;
 using BoSSS.Foundation.Grid.Aggregation;
 using BoSSS.Foundation.Grid.Classic;
 using BoSSS.Foundation.Grid;
+using BoSSS.Foundation.Grid.RefElements;
 using BoSSS.Foundation.Quadrature;
 using System.IO;
 using System.Threading.Tasks;
@@ -408,9 +409,11 @@ namespace BoSSS.Solution.AdvancedSolvers {
 
                 MPICollectiveWatchDog.Watch(token: 388);
 
-                // check if aggregation is performed on a curved or affine linear grid
+                // check if aggregation is performed on a curved or affine linear grid;
+                // grids which consist only of polar cells use the affine-linear branch (see OnlyPolarCells)
                 {
-                    if(((GridData)maxDgBasis.GridDat).Cells.ContainsNonlinearCell()) {
+                    var cells = ((GridData)maxDgBasis.GridDat).Cells;
+                    if(cells.ContainsNonlinearCell() && !OnlyPolarCells(cells)) {
                         // ++++++++++++++++++
                         // curved cell branch
                         // ++++++++++++++++++
@@ -547,7 +550,24 @@ namespace BoSSS.Solution.AdvancedSolvers {
         }
 
         /// <summary>
-        /// computes the injector for multigrid level 2 and higher 
+        /// True, if all cells on the current MPI process are polar cells (<see cref="CellTypeExtensions.IsPolar"/>).
+        /// For such grids, the injectors are computed by extrapolation (<see cref="Basis.GetExtrapolationMatrices"/>), as for affine-linear cells:
+        /// for polar cells with the same pole, the extrapolation is exact, i.e. the coarse spaces contain all polynomials in (r, φ) resp. (r, φ, z)
+        /// up to the DG degree, which is not the case for the projection in the nonlinear cell branch (polynomials in global coordinates).
+        /// The extrapolation is no longer exact if the cells of an aggregate span an angle of more than π (e.g. on the coarse levels of a full ring);
+        /// then, it is an L2 projection, as for other nonlinear cells.
+        /// </summary>
+        static bool OnlyPolarCells(GridData.CellData cells) {
+            int J = cells.NoOfLocalUpdatedCells;
+            for(int j = 0; j < J; j++) {
+                if(!cells.GetCellType(j).IsPolar())
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// computes the injector for multigrid level 2 and higher
         /// </summary>
         /// <seealso cref="BuildInjector_Lv2andup"/>
         private static MultidimensionalArray[] BuildInjector_Lv1(
