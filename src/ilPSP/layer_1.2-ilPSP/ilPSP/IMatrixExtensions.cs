@@ -74,7 +74,7 @@ namespace ilPSP {
         /// <summary>
         /// writes this matrix into a text file for each call;
         /// </summary>
-        /// <param name="name">path to the text file</param>
+        /// <param name="filename">path to the text file</param>
         /// <param name="M">matrix</param>
         /// <param name="fm">file creation mode</param>
         static public void SaveToTextFileUnsteady(this IMatrix M, string filename, FileMode fm = FileMode.Create) {
@@ -2597,7 +2597,7 @@ namespace ilPSP {
         /// <summary>
         /// Solves the linear equation system:
         /// 
-        /// <paramref name="M"/>*<paramref name="x"/> = <paramref name="b"/>.
+        /// <paramref name="M"/>*<c>x</c> = <paramref name="b"/>.
         /// </summary>
         static public double[] Solve<T,W>(this T M, W b)
             where T : IMatrix
@@ -2678,10 +2678,10 @@ namespace ilPSP {
         /// <summary>
         /// Solves the linear equation system with multiple right-hand-sides:
         /// 
-        /// <paramref name="M"/>*<paramref name="X"/> = <paramref name="B"/>.
+        /// <paramref name="M"/>*<paramref name="x"/> = <paramref name="b"/>.
         /// </summary>
         /// <param name="x">On exit, the solution of the equation system; each column is the solution for one right-hand-side</param>
-        /// <param name="B">Matrix of right-hand-sides; each column is a independent right-hand-side.</param>
+        /// <param name="b">Matrix of right-hand-sides; each column is a independent right-hand-side.</param>
         /// <param name="M">General quadratic, non-singular matrix.</param>
         static public void SolveEx<T, V, W>(this T M, V x, W b)
             where T : IMatrix
@@ -3031,10 +3031,10 @@ namespace ilPSP {
         /// <summary>
         /// Solves the symmetric, positive definite linear equation system with multiple right-hand-sides:
         /// 
-        /// <paramref name="M"/>*<paramref name="X"/> = <paramref name="B"/>.
+        /// <paramref name="M"/>*<paramref name="x"/> = <paramref name="b"/>.
         /// </summary>
         /// <param name="x">On exit, the solution of the equation system; each column is the solution for one right-hand-side</param>
-        /// <param name="B">Matrix of right-hand-sides; each column is a independent right-hand-side.</param>
+        /// <param name="b">Matrix of right-hand-sides; each column is a independent right-hand-side.</param>
         /// <param name="M">General quadratic, non-singular matrix.</param>
         static public void SolveSymmetricEx<T,TX,TB>(this T M, TX x, TB b)
             where T : IMatrix 

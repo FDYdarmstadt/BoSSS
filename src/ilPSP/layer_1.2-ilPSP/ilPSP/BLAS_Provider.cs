@@ -246,7 +246,7 @@ namespace ilPSP.Utils {
         }
 
         /// <summary>
-        /// Single-threaded DGEMM for tensor kernels (e.g. <see cref="MultidimensionalArray.Multiply(double, MultidimensionalArray, MultidimensionalArray, double, string)"/>);
+        /// Single-threaded DGEMM for tensor kernels (e.g. <c>MultidimensionalArray.Multiply(double, MultidimensionalArray, MultidimensionalArray, double, string)</c>);
         /// uses the active <see cref="Provider"/> if it can be guaranteed to run sequentially, otherwise sequential MKL.
         /// </summary>
         unsafe static public void SeqDGEMM(ref int TRANSA, ref int TRANSB,
