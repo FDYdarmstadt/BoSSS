@@ -79,7 +79,7 @@ namespace BoSSS.Solution.Statistic {
 
 
         /// <summary>
-        /// Evaluation at a singe point
+        /// Evaluation at a single point
         /// </summary>
         public double Evaluate(Vector Point, DGField F) {
             var gdat = CellLoc.GrdDat;

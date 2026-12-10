@@ -105,7 +105,9 @@ namespace BoSSS.Foundation.XDG {
             ///  clone
             /// </summary>
             public override object Clone() {
-                throw new NotImplementedException("it's not possible to create an non-shallow copy of a species shadow field: it refers to some other objects memory by definition.");
+                var ret = new SinglePhaseField(this.Basis, this.Identification);
+                ret.Acc(1.0, this);
+                return ret;
             }
 
             /// <summary>

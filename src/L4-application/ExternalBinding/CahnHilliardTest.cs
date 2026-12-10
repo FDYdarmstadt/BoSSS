@@ -18,6 +18,7 @@ namespace BoSSS.Application.ExternalBinding {
     [TestFixture]
     static public class CahnHilliardTest {
 
+        /*
         static double LogLogRegression(IEnumerable<int> _xValues, IEnumerable<double> _yValues)
         {
             double[] xValues = _xValues.Select(x => Math.Log10(x)).ToArray();
@@ -40,6 +41,7 @@ namespace BoSSS.Application.ExternalBinding {
 
             return a;
         }
+        */
 
         public static SinglePhaseField RunDropletTest(string GridPath, string PlotTargetDir = "./plots/", FixedOperators chOp = null) {
             Init();
@@ -95,9 +97,7 @@ namespace BoSSS.Application.ExternalBinding {
 
         [NUnitFileToCopyHack(
         "OpenFOAM/meshes/1D/small/polyMesh/*",
-
         "OpenFOAM/meshes/1D/medium/polyMesh/*",
-
         "OpenFOAM/meshes/1D/large/polyMesh/*"
             )]
         [Test]
@@ -171,7 +171,7 @@ namespace BoSSS.Application.ExternalBinding {
             Console.WriteLine("L2Errors: ");
             errors.ForEach(j => Console.WriteLine("{0}", j));
 
-            var slope = -LogLogRegression(DOFs, errors);
+            var slope = - DoubleExtensions.LogLogRegressionSlope(DOFs.Select( x => (double)x), errors);
             Console.WriteLine("Slope: " + slope);
             Console.WriteLine("DOFs[0]: " + DOFs[0]);
             Console.WriteLine("DOFs[1]: " + DOFs[1]);
