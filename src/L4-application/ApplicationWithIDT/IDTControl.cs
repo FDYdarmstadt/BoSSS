@@ -247,10 +247,13 @@ namespace ApplicationWithIDT {
         /// - otherwise, gamma is adapted based on the norm of the proposed (un-scaled by alpha) level-set step;
         /// - a stagnating line search is not treated as convergence by the termination criterion
         ///   (for at most <see cref="MaxStagnationSteps"/> consecutive steps).
-        /// If false, the original behavior is used, where gamma is adapted based on the alpha-scaled step,
+        /// If false (default), the original behavior is used, where gamma is adapted based on the alpha-scaled step,
         /// which decreases gamma during line-search stagnation.
+        /// Experimental: this makes BUIDT AcceleratingShock robust against round-off perturbations,
+        /// but it slows down the final convergence (keeps gamma large) for other cases, e.g. SAIDT CurvedShock_Eccomas22,
+        /// see .agent/kummer/tensorproductoptimization/FINDINGS.md.
         /// </summary>
-        public bool RobustGlobalization { get; set; } = true;
+        public bool RobustGlobalization { get; set; } = false;
 
         /// <summary>
         /// see <see cref="RobustGlobalization"/>
