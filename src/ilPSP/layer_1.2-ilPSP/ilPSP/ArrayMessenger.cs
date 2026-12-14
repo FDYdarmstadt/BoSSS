@@ -681,7 +681,7 @@ namespace ilPSP.Utils {
 
 
         /// <summary>
-        /// equal to <see cref="ExchangeData{T}(IDictionary{int,T},MPI_Comm)"/>, acting on the WORLD-communicator
+        /// equal to <c>ExchangeData{T}(IDictionary{int,T},MPI_Comm)</c>, acting on the WORLD-communicator
         /// </summary>
         public static IDictionary<int, T[]> ExchangeData(IDictionary<int, T[]> objects_to_send) {
             return ExchangeData(objects_to_send, csMPI.Raw._COMM.WORLD);

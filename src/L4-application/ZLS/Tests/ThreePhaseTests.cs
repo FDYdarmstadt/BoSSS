@@ -13,6 +13,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.Tasks;
 using BoSSS.Solution.Statistic;
+using BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater;
 using ilPSP;
 
 
@@ -59,6 +60,31 @@ namespace ZwoLevelSetSolver.Tests {
 
         }
 
+
+        /// <summary>
+        /// Same as <see cref="ThreePhaseContactLine_TensionBalance"/>, but with the contact-line force on the solid distributed
+        /// over a band (<see cref="ZLS_Control.ContactLineForceWidth"/>): the total force must still hold the block.
+        /// Band half-width 0.02 = 2.6 cells at AMR level 4; the liquid column has a half-width of 0.05.
+        /// </summary>
+        [Test]
+        public static void ThreePhaseContactLine_TensionBalance_DistributedForce() {
+            var C = ZwoLevelSetSolver.ControlFiles.Droplet.Wiki(p: 4, AMRlvl: 4, SlipLength: 0, useGravity: true);
+            C.NoOfTimesteps = 1;
+            C.ContactLineForceWidth = 0.02;
+
+            using(var S = new ZLS()) {
+                S.Init(C);
+                S.RunSolverMode();
+
+                double[] L2_vel = new double[2];
+                for(int d = 0; d < 2; d++) {
+                    L2_vel[d] = S.Velocity[d].L2Norm();
+                    Console.WriteLine($"Velocity {d} norm: " + L2_vel[d]);
+                }
+                Assert.Less(L2_vel[0], 5.0e-5, "VelocityX out of bound");
+                Assert.Less(L2_vel[1], 5.0e-5, "VelocityY out of bound");
+            }
+        }
 
         /// <summary>
         /// Test whether parallel and serial runs produce roughly the same results for the Aland-testcase.

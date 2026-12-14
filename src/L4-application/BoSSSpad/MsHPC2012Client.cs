@@ -741,7 +741,7 @@ namespace BoSSS.Application.BoSSSpad {
 
 
 
-            bool exclusive = false;
+            bool exclusive = myJob.UseComputeNodesExclusive;
 
 
             using (var stw = new StringWriter()) {

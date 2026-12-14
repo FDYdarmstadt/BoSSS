@@ -76,6 +76,20 @@ namespace BoSSS.Solution.XNSECommon {
         public double Sigma;
 
         /// <summary>
+        /// surface tension between fluid A and the solid (species C, immersed boundary);
+        /// currently only used by the ZLS solver (ZLS_Control.UseSurfaceTensionsForContactAngle)
+        /// </summary>
+        [DataMember]
+        public double Sigma_AC = 0.0;
+
+        /// <summary>
+        /// surface tension between fluid B and the solid (species C, immersed boundary);
+        /// currently only used by the ZLS solver (ZLS_Control.UseSurfaceTensionsForContactAngle)
+        /// </summary>
+        [DataMember]
+        public double Sigma_BC = 0.0;
+
+        /// <summary>
         /// pressure at the interface for free surface flows 
         /// </summary>
         [DataMember]
@@ -229,6 +243,8 @@ namespace BoSSS.Solution.XNSECommon {
                 this.mu_B == other.mu_B &&
                 this.mu_I == other.mu_I &&
                 this.Sigma == other.Sigma &&
+                this.Sigma_AC == other.Sigma_AC &&
+                this.Sigma_BC == other.Sigma_BC &&
                 this.pFree == other.pFree &&
                 this.betaS_A == other.betaS_A &&
                 this.betaS_B == other.betaS_B &&

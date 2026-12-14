@@ -63,7 +63,11 @@ namespace BoSSS.Application.XNSE_Solver.Loadbalancing {
                 typeToWgt = typeToWgt ?? new (CutStateClassifier.CellTypeFlags CellType, int Weight)[] {
                 //(CutStateClassifier.CellTypeFlags.Void, 0), As void does not impact weights, it is unnecessary to include it in calculations.
                 (CutStateClassifier.CellTypeFlags.Ordinary, 10),
-                (CutStateClassifier.CellTypeFlags.Cut, (int)Math.Pow(2, 10))
+                (CutStateClassifier.CellTypeFlags.Cut, (int)Math.Pow(2, 10)),
+                // cells cut by two or more level sets (e.g. contact line between droplet and solid) are the most expensive ones;
+                // own balance constraint, otherwise they are only balanced as part of all cut cells and may accumulate on few processes.
+                // Without such cells (one level set only) this constraint is zero everywhere, which METIS and the imbalance estimate handle.
+                (CutStateClassifier.CellTypeFlags.DoubleCut, (int)Math.Pow(2, 10))
             };
                 return typeToWgt;
             }

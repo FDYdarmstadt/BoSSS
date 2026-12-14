@@ -363,8 +363,78 @@ namespace BoSSS.Application.BoSSSpad {
         IDatabaseInfo m_ControlStatementDatabase = null;
         bool? m_ControlStatementSaveToDb = null;
 
+        const string ControlStatementDeploymentFile = "control-statement.json";
+
+        // Statement jobs have no control.obj/control.cs. Persist their identity without
+        // evaluating user code, so even jobs which have not started can be rediscovered.
+        class ControlStatementDeploymentInfo {
+            public string ProjectName;
+            public string JobName;
+            public string Statement;
+        }
+
         int m_ctrl_index;
         string ControlName = null;
+
+        /// <summary>
+        /// Evaluates a control statement (without the `cs:` prefix) into a temporary control object of BoSSSpad's own
+        /// <see cref="BoSSS.Solution.Control.AppControl"/> type, which carries the database-related settings only.
+        /// </summary>
+        /// <remarks>
+        /// The solver assembly (e.g. loaded through `#r` in a notebook kernel) may live in a different
+        /// <see cref="System.Runtime.Loader.AssemblyLoadContext"/> than BoSSSpad, and then has its own copy of `BoSSS.Solution.dll`.
+        /// The type `AppControl` of that copy is, for the CLR, a different type than the `AppControl` of BoSSSpad,
+        /// so the control object cannot be cast (`InvalidCastException`).
+        /// In this case, the statement is evaluated by the `AppControl.FromCode` of the solver's own copy,
+        /// and only the settings needed for verification are transferred (by reflection) to a local control object.
+        /// </remarks>
+        private static BoSSS.Solution.Control.AppControl EvaluateControlStatementForVerification(string code, Type solver) {
+            try {
+                BoSSS.Solution.Control.AppControl.FromCode(code, typeof(BoSSS.Solution.Control.AppControl), out var c1, out var cN, solver);
+                var ctrl = c1 ?? cN?.FirstOrDefault();
+                if(ctrl == null)
+                    throw new ApplicationException("no control object");
+                return ctrl;
+            } catch(InvalidCastException) {
+                // continue below: foreign copy of BoSSS.Solution
+                using(var tr = new FuncTrace()) {
+                    var a1 = typeof(BoSSS.Solution.Control.AppControl).Assembly;
+                    tr.Info($"InvalidCastException in AppControl.FromCode; BoSSS.Solution of BoSSSpad: {a1.Location} (context '{System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(a1)?.Name}'); "
+                        + $"solver assembly: {solver.Assembly.Location} (context '{System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(solver.Assembly)?.Name}'); trying the BoSSS.Solution of the solver's context.");
+                }
+            }
+
+            // evaluate the script here and read the settings from the object by reflection,
+            // independent of which 'AppControl' type the object is actually derived from
+            var lines = code.Split((char)10).Select(l => l.TrimEnd().TrimEnd((char)92));
+            var opts = Microsoft.CodeAnalysis.Scripting.ScriptOptions.Default.AddReferences(BoSSS.Solution.Application.GetAllAssemblies(solver));
+            object o = Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync(string.Join(System.Environment.NewLine, lines), opts).Result;
+            if(o is System.Collections.IEnumerable en)
+                o = en.Cast<object>().FirstOrDefault();
+            if(o == null)
+                throw new ApplicationException("no control object");
+
+            Type foreignType = o.GetType();
+            while(foreignType != null && foreignType.FullName != typeof(BoSSS.Solution.Control.AppControl).FullName)
+                foreignType = foreignType.BaseType;
+            if(foreignType == null)
+                throw new InvalidCastException($"control object of type '{o.GetType().FullName}' is not derived from AppControl.");
+
+            using(var tr = new FuncTrace()) {
+                tr.Info($"AppControl base of the control object is from {foreignType.Assembly.Location} (context '{System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(foreignType.Assembly)?.Name}'), same as BoSSSpad's: {foreignType == typeof(BoSSS.Solution.Control.AppControl)}");
+            }
+
+            // transfer the database-related settings
+            var local = new BoSSS.Solution.Control.AppControl();
+            foreach(string name in new[] { nameof(local.savetodb), nameof(local.DbPath), nameof(local.DbID), nameof(local.AlternateDbPaths) }) {
+                var fld = foreignType.GetField(name, BindingFlags.Public | BindingFlags.Instance);
+                var dst = typeof(BoSSS.Solution.Control.AppControl).GetField(name, BindingFlags.Public | BindingFlags.Instance);
+                if(fld == null || dst == null || fld.FieldType != dst.FieldType)
+                    throw new NotSupportedException($"member '{name}' of the AppControl of the control object is not compatible");
+                dst.SetValue(local, fld.GetValue(o));
+            }
+            return local;
+        }
 
         /// <summary>
         /// Analog to <see cref="FiddleControlFile(BatchProcessorClient)"/>, for jobs which are configured by a control statement 
@@ -402,10 +472,7 @@ namespace BoSSS.Application.BoSSSpad {
                     if(!m_ControlStatement.StartsWith("cs:", StringComparison.OrdinalIgnoreCase))
                         throw new NotSupportedException("not a 'cs:' statement");
 
-                    BoSSS.Solution.Control.AppControl.FromCode(m_ControlStatement.Substring(3), typeof(BoSSS.Solution.Control.AppControl), out var c1, out var cN, this.Solver);
-                    ctrl = c1 ?? cN?.FirstOrDefault();
-                    if(ctrl == null)
-                        throw new ApplicationException("no control object");
+                    ctrl = EvaluateControlStatementForVerification(m_ControlStatement.Substring(3), this.Solver);
                 } catch(Exception e) {
                     var ee = e is AggregateException ae ? ae.Flatten().InnerExceptions.First() : e;
                     string msg = (ee.Message ?? "").Split('\n').First().Trim();
@@ -1197,7 +1264,7 @@ namespace BoSSS.Application.BoSSSpad {
                     throw new IOException($"Deployment base directory for {AssignedBatchProc.ToString()} must be rooted/absolute, but '{AssignedBatchProc.DeploymentBaseDirectory}' is not.");
 
                 var jobControl = this.GetControl();
-                if(jobControl == null)
+                if(jobControl == null && m_ControlStatement == null)
                     return new DirectoryInfo[0];
 
                 bool DirMatch(DirectoryInfo dir1, DirectoryInfo dir2) {
@@ -1242,13 +1309,27 @@ namespace BoSSS.Application.BoSSSpad {
                 // =======================
                 var filtDirs = new List<DirectoryInfo>();
                 using(new BlockTrace("DIRECTORY_FILTERING", tr)) {
-                    var mybind = new KnownTypesBinder(this);
+                    var mybind = jobControl != null ? new KnownTypesBinder(this) : null;
 
 
                     foreach(DirectoryInfo dir in AllDirs) {
                         if(!DirIsKnown(dir)) {
 
                             try {
+                                if(jobControl == null) {
+                                    string statementFile = Path.Combine(dir.FullName, ControlStatementDeploymentFile);
+                                    if(File.Exists(statementFile)) {
+                                        var info = Newtonsoft.Json.JsonConvert.DeserializeObject<ControlStatementDeploymentInfo>(File.ReadAllText(statementFile));
+                                        if(info != null
+                                            && info.ProjectName == BoSSSshell.WorkflowMgm.CurrentProject
+                                            && info.JobName == this.Name
+                                            && info.Statement == m_ControlStatement) {
+                                            filtDirs.Add(dir);
+                                        }
+                                    }
+                                    continue;
+                                }
+
                                 string ControlObj = Path.Combine(dir.FullName, "control.obj");
                                 if(File.Exists(ControlObj)) {
                                     var ctrl = BoSSS.Solution.Control.AppControl.Deserialize(File.ReadAllText(ControlObj), mybind);
@@ -2276,6 +2357,17 @@ namespace BoSSS.Application.BoSSSpad {
                         MetaJobMgrIO.WriteFileWR(fTarget, Content);
                         Console.WriteLine("   written file: " + t.Item2);
                     }
+                }
+
+                // Persist identity before submission; pending statement jobs have no session yet.
+                if(m_ControlStatement != null && GetControl() == null) {
+                    var info = new ControlStatementDeploymentInfo {
+                        ProjectName = BoSSSshell.WorkflowMgm.CurrentProject,
+                        JobName = this.Name,
+                        Statement = m_ControlStatement
+                    };
+                    string text = Newtonsoft.Json.JsonConvert.SerializeObject(info);
+                    MetaJobMgrIO.WriteFileWR(Path.Combine(DeployDir, ControlStatementDeploymentFile), Encoding.UTF8.GetBytes(text));
                 }
 
                 // deploy runtime

@@ -1311,7 +1311,15 @@ namespace BoSSS.Foundation.Grid.Classic {
                             if (VerticesFor_KrefEdge[EdgeRefElementIndex].GetLength(0) == intersect.Count)
                                 break;
 
-                        if (_conformal1 && _conformal2) {
+                        if (_conformal1) {
+                            // The edge is the complete face of the first cell (conformal edge, or hanging edge with the
+                            // fine cell first): use the face trafo of the first cell, as for conformal edges.
+                            // Building the trafo from the vertices of the intersection polygon (below) may rotate the edge
+                            // coordinates by 90 or 180 degrees against the face coordinates of the first cell, since the
+                            // start vertex of the polygon is arbitrary; EdgeRuleFromCellBoundaryFactory.CombineQr however
+                            // converts the cell-boundary rules of the conformal cell with its face trafo, i.e. it assumes
+                            // edge coordinates == face coordinates of that cell. With the rotated trafo, all level-set
+                            // edge rules (interface lines, cut faces) on such edges were rotated (3D only).
                             NewTrafo = TrafoEdge;
                         } else {
                             // compute transformation from edge to computed intersection

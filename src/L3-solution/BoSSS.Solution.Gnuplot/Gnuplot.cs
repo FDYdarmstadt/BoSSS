@@ -314,7 +314,7 @@ namespace BoSSS.Solution.Gnuplot {
                 String.Concat("set dgrid3d ",
                 String.Concat(N.ToString(nfoi),
                 String.Concat(",",
-                String.Concat(M.ToString(nfoi), ",2")))));
+                String.Concat(M.ToString(nfoi), " qnorm 2")))));
 
             if (Colored)
                 Cmd("set pm3d");

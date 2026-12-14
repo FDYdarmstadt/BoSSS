@@ -39,7 +39,7 @@
 //                c.NonLinearSolver.MaxSolverIterations = 100; 
 //            }
 
-//            controlFiles.SolverConvergenceTest_Experimental("SolidSolverConvP" + p,
+//            controlFiles.SolverConvergenceTest("SolidSolverConvP" + p,
 //                (VariableNames.DisplacementX, NormType.L2_embedded, p - 1.5, 0, 100000),
 //                (VariableNames.DisplacementY, NormType.L2_embedded, p - 1.5, 0, 100000)
 //                //(BoSSS.Solution.NSECommon.VariableNames.Pressure, NormType.L2noMean_embedded, p - 1.5, 0, 100000)

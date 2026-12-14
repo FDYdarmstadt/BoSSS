@@ -115,8 +115,7 @@ namespace BoSSS.Application.SipPoisson {
             R.FieldOptions.Add("T", new FieldOpts() { Degree = deg, SaveToDB = FieldOpts.SaveToDBOpt.TRUE });
             R.FieldOptions.Add("Tex", new FieldOpts() { Degree = deg * 2 });
             R.InitialValues_Evaluators.Add("RHS", X => 1.0);
-            R.InitialValues_Evaluators.Add("Tex", X => X[0]);
-            R.ExactSolution_provided = false;
+            R.ExactSolutions_Evaluators.Add("Tex", X => X[0]);
             R.LinearSolver = solver_name.GetConfig();
             
             //R.TargetBlockSize = 100;

@@ -75,12 +75,13 @@ namespace BoSSS.Application.SipPoisson {
         [BoSSS.Solution.Control.ExclusiveLowerBound(0.0)]
         public double penalty_poisson = 1.3;
 
-       
+        /*
         /// <summary>
         /// True, if an exact solution -- in order to determine the error -- is provided.
         /// </summary>
         [DataMember]
         public bool ExactSolution_provided = false;
+        */
 
         /// <summary>
         /// Suppresses exception prompt, which disturbs local batch run with MiniBatchprocessor.

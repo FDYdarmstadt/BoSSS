@@ -1020,7 +1020,24 @@ namespace BoSSS.Foundation.XDG {
         /// performs the projection of <paramref name="f"/> for each species.
         /// </summary>
         public override void ProjectFunction(double alpha, Func<Vector, double[], int, double> f, CellQuadratureScheme scheme, params DGField[] U) {
-            
+
+            DGField[] SelectU(SpeciesId s) {
+                if(U == null)
+                    return new DGField[0];
+
+                var ret = new DGField[U.Length];
+                for(int i = 0; i < U.Length; i++) {
+                    var u = U[i];
+                    if(u is XDGField ux) {
+                        ret[i] = ux.GetSpeciesShadowField(s);
+                    } else {
+                        ret[i] = u;
+                    }
+                }
+                return ret;
+            }
+
+
             using (new FuncTrace()) {
                 var lsTrk = this.Basis.Tracker;
 
@@ -1036,7 +1053,7 @@ namespace BoSSS.Foundation.XDG {
                         scheme.FactoryChain.ForEach(fact_dom => _scheme.AddFactory(fact_dom.RuleFactory, fact_dom.Domain));
                     }
 
-                    this.GetSpeciesShadowField(spc).ProjectFunction(alpha, f, _scheme, U);
+                    this.GetSpeciesShadowField(spc).ProjectFunction(alpha, f, _scheme, SelectU(spc));
                 }
             }
         }

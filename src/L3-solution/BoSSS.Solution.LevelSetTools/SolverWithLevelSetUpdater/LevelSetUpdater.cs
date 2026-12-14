@@ -131,6 +131,21 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
 
             public DualLevelSet phaseInterface;
 
+            /// <summary>
+            /// If true, the continuity projection of this level set acts on its whole near band; if false (default), only on the part of the
+            /// near band where the species separated by this level set are present (<see cref="LevelSetTracker.LevelSetRegions.GetSpeciesRestrictedNearMask4LevSet"/>).
+            /// With the default, in cells where only other species are present (e.g. inside an immersed solid), the continuous level set is set to
+            /// +/- 1 according to the previous sign, so its zero set cannot move into such cells; set to true if the level set is kept meaningful
+            /// there (e.g. continued into an immersed solid) and its zero set must be able to move through them.
+            /// </summary>
+            public bool ProjectOnFullNearBand = false;
+
+            CellMask ProjectionNearMask(LevelSetTracker Tracker) {
+                return ProjectOnFullNearBand
+                    ? Tracker.Regions.GetNearMask4LevSet(phaseInterface.LevelSetIndex, 1)
+                    : Tracker.Regions.GetSpeciesRestrictedNearMask4LevSet(phaseInterface.LevelSetIndex, 1);
+            }
+
             public override string ToString() {
                 return phaseInterface.Identification;
             }
@@ -305,7 +320,7 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
                     //EnforceContinuityWithPreEnforcer(ContinuityProjectionOption.ConstrainedDG);
 
                     LevelSetTracker Tracker = phaseInterface.Tracker;
-                    CellMask Near1 = Tracker.Regions.GetSpeciesRestrictedNearMask4LevSet(phaseInterface.LevelSetIndex, 1);
+                    CellMask Near1 = ProjectionNearMask(Tracker);
                     CellMask PosFF = Tracker.Regions.GetLevelSetWing(phaseInterface.LevelSetIndex, +1).VolumeMask;
 
                     enforcer.MakeContinuous(phaseInterface.DGLevelSet, phaseInterface.C0LevelSet, Near1, PosFF);
@@ -322,7 +337,7 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
             internal void EnforceContinuityWithPreEnforcer(ContinuityProjectionOption ProjOpt = ContinuityProjectionOption.None) {
 
                 LevelSetTracker Tracker = phaseInterface.Tracker;
-                CellMask Near1 = Tracker.Regions.GetSpeciesRestrictedNearMask4LevSet(phaseInterface.LevelSetIndex, 1);
+                CellMask Near1 = ProjectionNearMask(Tracker);
                 CellMask PosFF = Tracker.Regions.GetLevelSetWing(phaseInterface.LevelSetIndex, +1).VolumeMask;
 
                 ContinuityProjection preEnforcer = new ContinuityProjection(

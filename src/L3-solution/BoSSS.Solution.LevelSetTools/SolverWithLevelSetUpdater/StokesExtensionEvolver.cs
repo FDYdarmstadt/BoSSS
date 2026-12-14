@@ -171,7 +171,13 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
         SinglePhaseField[] extensionVelocity;
 
         /// <summary>
-        /// 
+        /// Optional post-processing of the (DG) level set after it has been advected, before it is projected onto the continuous level set
+        /// and the tracker is updated, e.g. a re-definition in regions where the level set has no physical meaning (null: none).
+        /// </summary>
+        public Action<DualLevelSet> LevelSetPostProcessing;
+
+        /// <summary>
+        ///
         /// </summary>
         public void MovePhaseInterface(DualLevelSet levelSet, double time, double dt, bool incremental, IReadOnlyDictionary<string, DGField> DomainVarFields, IReadOnlyDictionary<string, DGField> ParameterVarFields) {
             using(var tr = new FuncTrace()) {
@@ -222,6 +228,7 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
                 } else {
                     timeStepper.Perform(dt);
                 }
+                LevelSetPostProcessing?.Invoke(levelSet);
 
                 //SinglePhaseField newDG = new SinglePhaseField(levelSet.DGLevelSet.Basis, "newDGLevelSet");
                 //newDG.Acc(1.0, levelSet.DGLevelSet);

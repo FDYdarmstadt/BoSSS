@@ -155,6 +155,7 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
            IReadOnlyDictionary<string, DGField> ParameterVarFields) {
             SinglePhaseField Curvature = (SinglePhaseField)ParameterVarFields[lsParameters.Last()];
             VectorField<SinglePhaseField> filtLevSetGradient;
+            int currentLsIndex = phaseInterface.Tracker.LevelSets.IndexOf((LevelSet)phaseInterface.C0LevelSet);
             CurvatureAlgorithms.CurvatureDriver(
                 m_mode,
                 m_filter,
@@ -162,7 +163,8 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
                 out filtLevSetGradient,
                 phaseInterface.Tracker,
                 m_HMForder,
-                phaseInterface.DGLevelSet);
+                phaseInterface.DGLevelSet,
+                currentLsIndex);
             for (int i = 0; i < lsParameters.Length - 1; ++i) {
                 ParameterVarFields[lsParameters[i]].Clear();
                 if (filtLevSetGradient != null)

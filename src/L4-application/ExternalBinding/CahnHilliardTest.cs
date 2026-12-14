@@ -285,14 +285,15 @@ namespace BoSSS.Application.ExternalBinding {
                 solutionOnDifferentResolutions2.Add(field);
                 i++;
             }
-            DGFieldComparison.ComputeErrors(
-                solutionOnDifferentResolutions, out var hS, out var DOFs, out var errorS, NormType.L2_embedded);
-            var slope = (Math.Log(errorS["c"][1]) - Math.Log(errorS["c"][0]))/(Math.Log(Math.Sqrt(1.0/DOFs["c"][1])) - Math.Log(Math.Sqrt(1.0/DOFs["c"][0])));
+            var conv = SpatialConvergenceAnalysis.Compute(solutionOnDifferentResolutions, new[] { NormType.L2_embedded })[0];
+            var DOFs = conv.DOFs;
+            var errorS = conv.Error;
+            var slope = (Math.Log(errorS[1]) - Math.Log(errorS[0]))/(Math.Log(Math.Sqrt(1.0/DOFs[1])) - Math.Log(Math.Sqrt(1.0/DOFs[0])));
             Console.WriteLine("Slope: " + slope);
-            Console.WriteLine("DOFs[0]: " + DOFs["c"][0]);
-            Console.WriteLine("DOFs[1]: " + DOFs["c"][1]);
-            Console.WriteLine("errorsS[0]: " + errorS["c"][0]);
-            Console.WriteLine("errorsS[1]: " + errorS["c"][1]);
+            Console.WriteLine("DOFs[0]: " + DOFs[0]);
+            Console.WriteLine("DOFs[1]: " + DOFs[1]);
+            Console.WriteLine("errorsS[0]: " + errorS[0]);
+            Console.WriteLine("errorsS[1]: " + errorS[1]);
             Assert.IsTrue(slope >= 1.7); //
 
             Cleanup();

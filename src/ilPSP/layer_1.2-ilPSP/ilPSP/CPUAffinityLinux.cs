@@ -8,7 +8,7 @@ namespace ilPSP.Utils {
 
     /// <summary>
     /// Returns the CPU affinity, 
-    /// supporting systems with more than 64 processors (unlike <see cref="Process.ProcessorAffinity"/>).
+    /// supporting systems with more than 64 processors (unlike <c>Process.ProcessorAffinity</c>).
     /// </summary>
     public class CPUAffinityLinux {
         [DllImport("libc.so.6", SetLastError = true)]

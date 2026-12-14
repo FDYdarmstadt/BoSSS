@@ -11,36 +11,25 @@ namespace VoronoiTests.Database.Session
 {
     class DGFieldArithmeticTests : SessionTest
     {
-        delegate void DGFieldComparisonNonEmb_ComputeError(IEnumerable<string> fieldNames,
-                ITimestepInfo[] timesteps,
-                out double[] gridResolutions,
-                out Dictionary<string, long[]> DOFs,
-                out Dictionary<string, double[]> errors,
-                out Guid[] guids);
-
         class ErrorInfo
         {
             public double[] gridResolution;
-            public Dictionary<string, long[]> DOFs;
-            public Dictionary<string, double[]> Error;
+            public long[] DOFs;
+            public double[] Error;
             public Guid[] guids;
         }
 
-        static ErrorInfo ComputeErrors(DGFieldComparisonNonEmb_ComputeError errorEvaluator)
+        static ErrorInfo ComputeErrors(NormType norm)
         {
             string fieldName = "T";
             ISessionInfo[] sessions = GetSessions();
             ITimestepInfo[] timesteps = sessions.Select(s => s.Timesteps.Last()).ToArray();
-            errorEvaluator(new[] { fieldName },
-                timesteps,
-                out double[] gridResolution,
-                out Dictionary<string, long[]> DOFs,
-                out Dictionary<string, double[]> Error,
-                out Guid[] guids);
+            var fields = SpatialConvergenceAnalysis.LoadFields(new[] { fieldName }, timesteps, out Guid[] guids);
+            var res = SpatialConvergenceAnalysis.Compute(fields, new[] { norm })[0];
             ErrorInfo FieldComparisonError = new ErrorInfo{
-                gridResolution = gridResolution,
-                DOFs = DOFs,
-                Error = Error,
+                gridResolution = res.h,
+                DOFs = res.DOFs,
+                Error = res.Error,
                 guids = guids};
             return FieldComparisonError;
         }
@@ -53,19 +42,19 @@ namespace VoronoiTests.Database.Session
         [Test]
         public static void L2Error()
         {
-            ErrorInfo computedInfo = ComputeErrors(DGFieldComparisonNonEmb.ComputeErrors_L2);
+            ErrorInfo computedInfo = ComputeErrors(NormType.L2_approximate);
         }
 
         [Test]
         public static void H1Error()
         {
-            ErrorInfo computedInfo = ComputeErrors(DGFieldComparisonNonEmb.ComputeErrors_H1);
+            ErrorInfo computedInfo = ComputeErrors(NormType.H1_approximate);
         }
 
         [Test]
         public static void L2noMeanError()
         {
-            ErrorInfo computedInfo = ComputeErrors(DGFieldComparisonNonEmb.ComputeErrors_L2noMean);
+            ErrorInfo computedInfo = ComputeErrors(NormType.L2noMean_approximate);
         }
     }
 }

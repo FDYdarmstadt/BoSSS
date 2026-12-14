@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 using ilPSP;
+using BoSSS.Application.FileBasedApps;
 using BoSSS.Platform;
 using BoSSS.Solution.Gnuplot;
 using System.Drawing;
@@ -54,13 +55,45 @@ namespace BoSSS.Application.BoSSSpad {
     /// </summary>
     public static class BoSSSpadGnuplotExtensions {
 
-
-
-
         /// <summary>
         /// Hack for <see cref="PlotNow(Gnuplot)"/>
         /// </summary>
-        public static PlotNowMode PlotMode = PlotNowMode.GIF;
+        public static PlotNowMode PlotMode = PlotNowMode.SVG; // GIF is not supported anymore (PlotNow throws); `BoSSSshell.Init()` sets SVG anyway
+
+        /// <summary>
+        /// Registers Jupyter (.NET Interactive) formatters for <see cref="Plot2Ddata"/> and <see cref="Plot2Ddata"/>[,]:
+        /// if such an object is the last expression of a notebook cell, it is plotted (SVG via Gnuplot).
+        /// If plotting fails (e.g. Gnuplot not available), a short message is shown instead; the data itself is unaffected.
+        /// </summary>
+        public static void RegisterPlotFormatters() {
+            void Register(Type t, Func<object, Gnuplot> toGnuplot) {
+                try {
+                    try {
+                        typeof(Microsoft.DotNet.Interactive.Formatting.Formatter).GetMethod("SetPreferredMimeTypeFor").Invoke(null, new object[] { t, "text/html" });
+                    } catch(NullReferenceException) {
+                        typeof(Microsoft.DotNet.Interactive.Formatting.Formatter).GetMethod("SetPreferredMimeTypesFor").Invoke(null, new object[] { t, new string[] { "text/html" } });
+                    }
+
+                    Microsoft.DotNet.Interactive.Formatting.Formatter.Register(
+                        type: t,
+                        formatter: (object obj, TextWriter writer) => {
+                            try {
+                                using(Gnuplot gp = toGnuplot(obj)) {
+                                    writer.Write(gp.PlotSVG().ToString());
+                                }
+                            } catch(Exception e) {
+                                writer.Write("<pre>" + System.Net.WebUtility.HtmlEncode($"Plotting failed ({e.GetType().Name}: {e.Message}); the data is still available in the object.") + "</pre>");
+                            }
+                        },
+                        mimeType: "text/html");
+                } catch(Exception e) {
+                    Console.WriteLine($"Warning: unable to register Jupyter formatter for {t.Name}: {e.GetType().Name}: {e.Message}");
+                }
+            }
+
+            Register(typeof(Plot2Ddata), obj => ((Plot2Ddata)obj).ToGnuplot());
+            Register(typeof(Plot2Ddata[,]), obj => ((Plot2Ddata[,])obj).ToGnuplot());
+        }
 
         /// <summary>
         /// Gnuplot plotting, automatic choice of gnuplot driver depending on
@@ -111,7 +144,10 @@ namespace BoSSS.Application.BoSSSpad {
             if (PlotMode == PlotNowMode.CairoLatex) {
                 return cl;
             } else {
-                return cl.PreviewSVG();
+                var svg = cl.PreviewSVG();
+                if (HtmlOutput.IsActive)
+                    HtmlOutput.WriteHtmlValue(svg, fromPlotNow: true);
+                return svg;
             }
         }
 

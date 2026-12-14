@@ -39,6 +39,7 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
 
         [DataMember]
         public int levelSet = -1; // level set this Indicator should be active on
+        [DataMember]
         public int bandwidth = 1;
         public override int[] DesiredCellChanges() {
             using(var tr = new FuncTrace()) {

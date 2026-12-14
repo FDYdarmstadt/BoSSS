@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 using ilPSP;
+using BoSSS.Application.FileBasedApps;
 using BoSSS.Platform;
 using BoSSS.Solution.Gnuplot;
 using System.Drawing;
@@ -87,7 +88,10 @@ namespace BoSSS.Application.BoSSSpad {
             if (fi.Exists && fi.Length > 0) {
                 string SVGtext = File.ReadAllText(OutfileName);
                 File.Delete(OutfileName);
-                return new Microsoft.AspNetCore.Html.HtmlString(SVGtext);
+                var svg = new Microsoft.AspNetCore.Html.HtmlString(SVGtext);
+                if (HtmlOutput.IsActive)
+                    HtmlOutput.WriteHtmlValue(svg, fromPlotNow: true);
+                return svg;
                 //return Image.FromFile(OutfileName); // it seems, the image object does not work anymore when the file is deleted
             } else {
                 Console.Error.WriteLine("Gnuplot output file empty or non-existent.");
@@ -239,88 +243,5 @@ namespace BoSSS.Application.BoSSSpad {
 
             return clc;  
         }
-
-        /* moved to L3;
-
-        /// <summary>
-        /// Single plot window:
-        /// Converts <see cref="Plot2Ddata"/> into an alive Gnuplot object.
-        /// </summary>
-        public static Gnuplot ToGnuplot(this Plot2Ddata _2DData, GnuplotPageLayout layout = null) {
-            if (layout != null)
-                throw new NotImplementedException("todo");
-
-            Gnuplot gp = new Gnuplot();
-
-            _2DData.ToGnuplot(gp);
-            return gp;
-        }
-        
-
-        /// <summary>
-        /// Multiple plot windows:
-        /// Converts <see cref="Plot2Ddata"/> into an alive Gnuplot object.
-        /// </summary>
-        public static Gnuplot ToGnuplot(this Plot2Ddata[,] _2DData, GnuplotPageLayout layout = null) {
-            if (layout != null)
-                throw new NotImplementedException("todo");
-            if (_2DData.GetLowerBound(0) != 0)
-                throw new ArgumentException();
-            if (_2DData.GetLowerBound(1) != 0)
-                throw new ArgumentException();
-            if (_2DData.GetLength(0) <= 0)
-                throw new ArgumentException();
-            if (_2DData.GetLength(1) <= 0)
-                throw new ArgumentException();
-
-            Gnuplot gp = new Gnuplot();
-
-            gp.SetMultiplot(_2DData.GetLength(0), _2DData.GetLength(1));
-
-            for (int iRow = 0; iRow < _2DData.GetLength(0); iRow++) {
-                for (int iCol = 0; iCol < _2DData.GetLength(1); iCol++) {
-                    if (_2DData[iRow, iCol] != null) {
-                        gp.SetSubPlot(iRow, iCol);
-                        _2DData[iRow, iCol].ToGnuplot(gp);
-                    }
-                }
-            }
-            return gp;
-        }
-
-
-        /// <summary>
-        /// <see cref="Plot2Ddata"/> into an alive Gnuplot object and executes Gnuplot interactively
-        /// </summary>
-        /// <param name="_2DData"></param>
-        /// <param name="layout"></param>
-        public static void PlotInteractive(this Plot2Ddata[,] _2DData, GnuplotPageLayout layout = null) {
-            using(var gp = ToGnuplot(_2DData, layout)) {
-                Console.WriteLine("Executing Gnulpot...");
-                gp.Execute();
-
-                Console.WriteLine("Press any key to continue...");
-                Console.ReadKey(true);
-                Console.WriteLine("killing gnuplot...");
-
-            }
-        }
-
-        /// <summary>
-        /// <see cref="Plot2Ddata"/> into an alive Gnuplot object and executes Gnuplot interactively
-        /// </summary>
-        public static void PlotInteractive(this Plot2Ddata _2DData, GnuplotPageLayout layout = null) {
-            using(var gp = ToGnuplot(_2DData, layout)) {
-                Console.WriteLine("Executing Gnulpot...");
-                gp.Execute();
-
-                Console.WriteLine("Press any key to continue...");
-                Console.ReadKey(true);
-                Console.WriteLine("killing gnuplot...");
-
-            }
-        }
-
-        */
     }
 }

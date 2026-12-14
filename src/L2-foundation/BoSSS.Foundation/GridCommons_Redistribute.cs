@@ -387,34 +387,18 @@ namespace BoSSS.Foundation.Grid.Classic {
                         GlobalCellWeightsCollection.All(w => w.Length == GlobalCellWeightsCollection.First().Length),
                         "All cell weights arrays must have the same length!");
 
-                    int[] cellWeightsFlattened = new int[GlobalCellWeightsCollection.Sum(c => c.Length)];
-                    int index = 0;
-                    for (int iCell = 0; iCell < GlobalCellWeightsCollection[0].Length; iCell++) {
-                        for (int iConstraint = 0; iConstraint < GlobalCellWeightsCollection.Count; iConstraint++) {
-                            cellWeightsFlattened[index] = GlobalCellWeightsCollection[iConstraint][iCell];
-                            index++;
-                        }
+                    // constraints which are zero everywhere or identical to a previous one (e.g. the same cost estimator added twice)
+                    // do not add any information, but make the multi-constraint partitioning harder
+                    var Constraints = new List<int[]>();
+                    foreach (var w in GlobalCellWeightsCollection) {
+                        if (w.Any(c => c != 0) && !Constraints.Any(c => c.SequenceEqual(w)))
+                            Constraints.Add(w);
                     }
-
-                    // Call Metis
-                    int nparts = size;
-                    int ncon = GlobalCellWeightsCollection.Count; // each vertex has ncon number of constraints
-                    MPI_Comm wrld = csMPI.Raw._COMM.WORLD;
-
-                    // Equal distribution of balance constraints (default)
-                    float[] tpwgts = new float[ncon * nparts];
-                    for (int i = 0; i < tpwgts.Length; i++) {
-                        tpwgts[i] = 1.0f / nparts;
+                    if (Constraints.Count <= 0) {
+                        var ones = new int[J];
+                        ones.SetAll(1);
+                        Constraints.Add(ones);
                     }
-
-                    // Default imbalance tolerance (5%)
-                    float[] ubvec = new float[ncon];
-                    for (int i = 0; i < ubvec.Length; i++) {
-                        ubvec[i] = 1.05F;
-                    }
-
-                    Debug.Assert((cellWeightsFlattened == null) == (ListofLocalCellWeights == null));
-                    int objval = -1; // Value of the objective function at return time
 
                     tr.Info($"noOfPartitioningsToChooseFrom = {noOfPartitioningsToChooseFrom}");
 
@@ -425,37 +409,100 @@ namespace BoSSS.Foundation.Grid.Classic {
                     Options[(int)METIS.OptionCodes.METIS_OPTION_SEED] = 0;
                     Options[(int)METIS.OptionCodes.METIS_OPTION_OBJTYPE] = 0; // corresponds to Edge-cut minimization
 
-                    METIS.ReturnCodes status = (METIS.ReturnCodes)METIS.PARTGRAPHKWAY(
-                        nvtxs: ref J,
-                        ncon: ref ncon,
-                        xadj: xadj,
-                        adjncy: adjncy.ToArray(),
-                        vwgt: cellWeightsFlattened, // if null, METIS assumes all have weight 1
-                        vsize: null, // No information about communication size
-                        adjwgt: null, // No edge weights
-                        nparts: ref nparts,
-                        tpwgts: tpwgts, // equal partitioning of constrain
-                        ubvec: ubvec,
-                        options: Options,
-                        objval: ref objval,
-                        part: globalResult);
+                    int[] adjncyArr = adjncy.ToArray();
 
-                    if (status != METIS.ReturnCodes.METIS_OK) {
-                        throw new Exception(String.Format(
-                            "Error partitioning the mesh. METIS reported {0}",
-                            status));
+                    // Call Metis with the first ncon constraints
+                    int[] CallMetis(int ncon) {
+                        int nvtxs = J;
+                        int nparts = size;
+
+                        // each vertex has ncon number of constraints
+                        int[] cellWeightsFlattened = new int[J * ncon];
+                        for (int iCell = 0; iCell < J; iCell++) {
+                            for (int iConstraint = 0; iConstraint < ncon; iConstraint++) {
+                                cellWeightsFlattened[iCell * ncon + iConstraint] = Constraints[iConstraint][iCell];
+                            }
+                        }
+
+                        // Equal distribution of balance constraints (default)
+                        float[] tpwgts = new float[ncon * nparts];
+                        for (int i = 0; i < tpwgts.Length; i++) {
+                            tpwgts[i] = 1.0f / nparts;
+                        }
+
+                        // Default imbalance tolerance (5%)
+                        float[] ubvec = new float[ncon];
+                        for (int i = 0; i < ubvec.Length; i++) {
+                            ubvec[i] = 1.05F;
+                        }
+
+                        int objval = -1; // Value of the objective function at return time
+                        int[] part = new int[J];
+
+                        METIS.ReturnCodes status = (METIS.ReturnCodes)METIS.PARTGRAPHKWAY(
+                            nvtxs: ref nvtxs,
+                            ncon: ref ncon,
+                            xadj: xadj,
+                            adjncy: adjncyArr,
+                            vwgt: cellWeightsFlattened,
+                            vsize: null, // No information about communication size
+                            adjwgt: null, // No edge weights
+                            nparts: ref nparts,
+                            tpwgts: tpwgts, // equal partitioning of constrain
+                            ubvec: ubvec,
+                            options: Options,
+                            objval: ref objval,
+                            part: part);
+
+                        if (status != METIS.ReturnCodes.METIS_OK) {
+                            throw new Exception(String.Format(
+                                "Error partitioning the mesh. METIS reported {0}",
+                                status));
+                        }
+                        return part;
                     }
 
-                    int[] CountCheck = new int[size];
-                    int J2 = this.NumberOfCells;
-                    for (int i = 0; i < J2; i++) {
-                        CountCheck[globalResult[i]]++;
+                    int[] CountCells(int[] part) {
+                        int[] count = new int[size];
+                        for (int i = 0; i < J; i++) {
+                            count[part[i]]++;
+                        }
+                        return count;
                     }
+
+                    // The multi-constraint partitioning may produce empty partitions if a constraint is non-zero only on a few cells
+                    // (e.g. cells cut by two level sets on a coarse grid at startup);
+                    // then, the last constraints are dropped one after another (the cost estimators list the most general cell classes first).
+                    int nconUsed = Constraints.Count;
+                    globalResult = CallMetis(nconUsed);
+                    while (CountCells(globalResult).Any(c => c <= 0) && nconUsed > 1) {
+                        Console.WriteLine($"Warning: METIS produced empty partitions with {nconUsed} balance constraints; retrying with {nconUsed - 1}.");
+                        nconUsed--;
+                        globalResult = CallMetis(nconUsed);
+                    }
+
+                    int[] CountCheck = CountCells(globalResult);
                     for (int rnk = 0; rnk < size; rnk++) {
                         if (CountCheck[rnk] <= 0) {
                             throw new ApplicationException("METIS produced illegal partitioning - 0 cells on process " + rnk + ".");
                         }
                     }
+
+                    // achieved balance: maximum over the processes of the load relative to the mean load, for each constraint
+                    {
+                        var balance = new List<string>();
+                        for (int iConstraint = 0; iConstraint < Constraints.Count; iConstraint++) {
+                            double[] load = new double[size];
+                            double total = 0;
+                            for (int i = 0; i < J; i++) {
+                                load[globalResult[i]] += Constraints[iConstraint][i];
+                                total += Constraints[iConstraint][i];
+                            }
+                            balance.Add((load.Max() / (total / size)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                        tr.Info($"METIS partitioning with {nconUsed} of {Constraints.Count} balance constraints; max/mean load per constraint: {String.Join(", ", balance)}");
+                    }
+
                     globalResult = SortPartitioning(globalResult);
                 }
 

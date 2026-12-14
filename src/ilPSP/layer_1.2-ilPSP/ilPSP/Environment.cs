@@ -300,7 +300,7 @@ namespace ilPSP {
         */
 
         /// <summary>
-        /// Parallel for-loop, the signature of <see cref="body"/> is: `i` (loop run variable in the range from <paramref name="fromInclusive"/> to <paramref name="toExclusive"/>)
+        /// Parallel for-loop, the signature of <paramref name="body"/> is: `i` (loop run variable in the range from <paramref name="fromInclusive"/> to <paramref name="toExclusive"/>)
         /// **Note**: the balancing is the performed by this function,
         /// i.e., calls to <paramref name="body"/> my have different run-times depending on `i`.
         /// If some call to <paramref name="body"/> is more expensive, the other threads continue.
@@ -310,11 +310,10 @@ namespace ilPSP {
         }
 
         /// <summary>
-        /// Parallel for-loop, the signature of <see cref="body"/> is: `ithread, i` (loop run variable in the range from <paramref name="fromInclusive"/> to <paramref name="toExclusive"/>)
+        /// Parallel for-loop, the signature of <paramref name="body"/> is: `ithread, i` (loop run variable in the range from <paramref name="fromInclusive"/> to <paramref name="toExclusive"/>)
         /// **Note**: the balancing is the performed by this function,
         /// i.e., calls to <paramref name="body"/> my have different run-times depending on `i`.
         /// If some call to <paramref name="body"/> is more expensive, the other threads continue.
-        /// </summary>
         /// </summary>
         public static void ParallelFor(int fromInclusive, int toExclusive, Action<ThreadInfo, int> body, bool enablePar = true) {
             if(InParallelSection == true || !enablePar || NumThreads <= 1) {
@@ -435,14 +434,13 @@ namespace ilPSP {
 
 
         /// <summary>
-        /// Parallel foreach-loop, the signature of <see cref="body"/> is: `ithread, item` 
+        /// Parallel foreach-loop, the signature of <paramref name="body"/> is: `ithread, item` 
         /// **Note**: 
         /// 1. The balancing is the performed by this function,
         ///    i.e., calls to <paramref name="body"/> my have different runtimes for different items.
         ///    If some call to <paramref name="body"/> is more expensive, the other threads continue.
         /// 2. This is only effective if the computational load per item is rather high;
         ///    Otherwise, the overhead by locking due to synchronized walking through <paramref name="data_to_process"/> might outweigh the  improvements from parallelization
-        /// </summary>
         /// </summary>
         public static void ParallelForEach<T>(IEnumerable<T> data_to_process, Action<ThreadInfo, T> body, bool enablePar = true) {
             if(InParallelSection == true || !enablePar || NumThreads <= 1) {
@@ -519,7 +517,7 @@ namespace ilPSP {
 
 
         /// <summary>
-        /// Parallel for-loop, the signature of <see cref="body"/> is: `i0, iE`.
+        /// Parallel for-loop, the signature of <paramref name="body"/> is: `i0, iE`.
         /// **Note**: the balancing is the users responsibility,
         /// i.e., the parallel for assigns each thread an equal protion of the range from <paramref name="fromInclusive"/> to <paramref name="toExclusive"/>.
         /// Therefore, the runtime cost of <paramref name="body"/> should be a linear funtion of the loop range `iE - i0` 
@@ -533,7 +531,7 @@ namespace ilPSP {
 
 
         /// <summary>
-        /// The signature of <see cref="body"/> is: `ithread, i0, iE`
+        /// The signature of <paramref name="body"/> is: `ithread, i0, iE`
         /// **Note**: the balancing is the users responsibility,
         /// i.e., the parallel for assigns each thread an equal protion of the range from <paramref name="fromInclusive"/> to <paramref name="toExclusive"/>.
         /// Therefore, the runtime cost of <paramref name="body"/> should be a linear funtion of the loop range `iE - i0` 
@@ -579,7 +577,7 @@ namespace ilPSP {
 
 
         /// <summary>
-        /// The signature of <see cref="body"/> is: `i, localData => localData`
+        /// The signature of <paramref name="body"/> is: `i, localData => localData`
         /// **Note**: the balancing is performed by the TPL implementation;
         /// </summary>
         public static void ParallelFor<TLocal>(int fromInclusive, int toExclusive, Func<TLocal> localInit, Func<int, TLocal, TLocal> body, Action<TLocal> localFinally, bool enablePar = true) {

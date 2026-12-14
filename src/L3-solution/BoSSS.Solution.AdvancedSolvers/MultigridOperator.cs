@@ -70,11 +70,32 @@ namespace BoSSS.Solution.AdvancedSolvers {
             }
         }
 
-        static long FindReferencePointCell(UnsetteledCoordinateMapping map, AggregationGridBasis[] bases) {
-            using(new FuncTrace()) {
+        /// <summary>
+        /// finds the cell for the reference point of variables with a floating mean value
+        /// </summary>
+        /// <param name="map">DG coordinate mapping of the base grid problem</param>
+        /// <param name="bases">aggregation bases on the finest level</param>
+        /// <param name="allowedSpecies">
+        /// if not null, only cells which contain one of these species are considered (see <see cref="XDifferentialOperatorMk2.ReferencePointSpecies"/>)
+        /// </param>
+        static long FindReferencePointCell(UnsetteledCoordinateMapping map, AggregationGridBasis[] bases, SpeciesId[] allowedSpecies) {
+            using(var tr = new FuncTrace()) {
                 int J = map.GridDat.iLogicalCells.NoOfLocalUpdatedCells;
 
                 LevelSetTracker lsTrk = GetTracker(map);
+                if(allowedSpecies != null && lsTrk == null)
+                    throw new ArgumentException("A restriction of the species for the reference point requires an XDG basis.");
+
+                bool IsAllowedSpecies(int j) {
+                    if(allowedSpecies == null)
+                        return true;
+                    foreach(var spc in allowedSpecies) {
+                        if(lsTrk.Regions.IsSpeciesPresentInCell(spc, j))
+                            return true;
+                    }
+                    return false;
+                }
+
                 BitArray Cells2avoid;
                 int neighborSearchDepth = 4;
                 int jFound = -1;
@@ -99,8 +120,8 @@ namespace BoSSS.Solution.AdvancedSolvers {
                         int j = (_j + j0) % J;
 
 
-                        if(bases[0].GetLength(j, 0) > 0 && bases[0].GetNoOfSpecies(j) == 1 && (Cells2avoid == null || Cells2avoid[j] == false)) {
-                            // cell is suitable for the reference point 
+                        if(bases[0].GetLength(j, 0) > 0 && bases[0].GetNoOfSpecies(j) == 1 && (Cells2avoid == null || Cells2avoid[j] == false) && IsAllowedSpecies(j)) {
+                            // cell is suitable for the reference point
                             jFound = j;
                             break;
                         }
@@ -109,12 +130,15 @@ namespace BoSSS.Solution.AdvancedSolvers {
                     neighborSearchDepth -= 1;
                 }
 
-
-                jFound += (int)map.GridDat.CellPartitioning.i0;
-
-                long jFoundGlob = jFound.MPIMax(map.MPI_Comm);
-                if(jFoundGlob < 0)
-                    throw new ApplicationException("unable to find reference cell.");
+                // global index; ranks without a suitable cell must not contribute (i0 - 1 would be an unchecked cell of the previous rank)
+                long jFoundGlob = jFound >= 0 ? jFound + map.GridDat.CellPartitioning.i0 : -1L;
+                jFoundGlob = jFoundGlob.MPIMax(map.MPI_Comm);
+                if(jFoundGlob < 0) {
+                    if(allowedSpecies != null)
+                        throw new ApplicationException($"unable to find reference cell with one of the species {allowedSpecies.Select(s => lsTrk.GetSpeciesName(s)).ToConcatString("", ", ", "")}.");
+                    else
+                        throw new ApplicationException("unable to find reference cell.");
+                }
                 return jFoundGlob;
             }
         }
@@ -183,7 +207,17 @@ namespace BoSSS.Solution.AdvancedSolvers {
                 }
                 var asd = bases[0].DGBasis;
                 int L = bases.Length;
-                m_ReferenceCell = FindReferencePointCell(map, bases);
+
+                // optional restriction of the species in which the reference point may be placed
+                SpeciesId[] allowedSpecies = null;
+                if(this.AbstractOperator is XDifferentialOperatorMk2 xop && xop.ReferencePointSpecies != null) {
+                    LevelSetTracker lsTrk = GetTracker(map);
+                    if(lsTrk == null)
+                        throw new NotSupportedException($"{nameof(XDifferentialOperatorMk2.ReferencePointSpecies)} requires an XDG basis.");
+                    allowedSpecies = xop.ReferencePointSpecies.Select(spcName => lsTrk.GetSpeciesId(spcName)).ToArray();
+                }
+
+                m_ReferenceCell = FindReferencePointCell(map, bases, allowedSpecies);
                 bool onthisProc = BaseGridProblemMapping.GridDat.CellPartitioning.IsInLocalRange(m_ReferenceCell);
 
                 if(onthisProc) {
