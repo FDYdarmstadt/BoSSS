@@ -292,7 +292,7 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
 
                 return suitable;
             }
-            return true;
+            return false;
         }
 
         protected override LinearSayeSpace<Cube> Subdivide(LinearSayeSpace<Cube> Arg)
@@ -520,6 +520,16 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
         public override double[] GetBoundaries(LinearSayeSpace<Cube> arg, int heightDirection)
         {
             return arg.Boundaries[heightDirection];
+        }
+
+        protected override double CrossSectionMeasure(LinearSayeSpace<Cube> arg, int heightDirection) {
+            // inactive directions (e.g. the normal of a face, for the face rules) do not count
+            double measure = 1.0;
+            for (int j = 0; j < 3; ++j) {
+                if (j != heightDirection && arg.DimActive(j))
+                    measure *= 2.0 * arg.Diameters[j];
+            }
+            return measure;
         }
 
         public override NodeSet NodeOnRay(MultidimensionalArray X, int direction, double distance)

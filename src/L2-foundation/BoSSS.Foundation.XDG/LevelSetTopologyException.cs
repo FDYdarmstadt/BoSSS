@@ -27,12 +27,16 @@ namespace BoSSS.Foundation.XDG {
     /// </summary>
     public class LevelSetTopologyException : Exception {
 
-        static string ComposeMessage(IEnumerable<(int iLevSet, int j, int Neigh, int dist_j, int dist_neigh)> problems) {
+        static string ComposeMessage(IEnumerable<(int iLevSet, int j, int Neigh, int dist_j, int dist_neigh)> problems, int globalNoOfProblems) {
             using (StringWriter stw = new StringWriter()) {
                 stw.Write("failed on Level Set Topology: contact of purely positive/negative domain across an edge without a cut cell in between;");
+                int localNoOfProblems = 0;
                 foreach (var tttt in problems) {
                     stw.Write($"cell {tttt.j}, dist = {tttt.dist_j}, distance of neighbor cell {tttt.Neigh} is {tttt.dist_neigh}; ");
+                    localNoOfProblems++;
                 }
+                if (localNoOfProblems < globalNoOfProblems)
+                    stw.Write($"{localNoOfProblems} of {globalNoOfProblems} problems on this MPI rank, the others on other MPI ranks.");
 
                 return stw.ToString();
             }
@@ -41,8 +45,10 @@ namespace BoSSS.Foundation.XDG {
         /// <summary>
         /// ctor
         /// </summary>
-        internal LevelSetTopologyException(IEnumerable<(int iLevSet, int j, int Neigh, int dist_j, int dist_neigh)> problems)
-            : base(ComposeMessage(problems)) {
+        /// <param name="problems">topology problems on this MPI rank (may be empty)</param>
+        /// <param name="globalNoOfProblems">number of topology problems on all MPI ranks</param>
+        internal LevelSetTopologyException(IEnumerable<(int iLevSet, int j, int Neigh, int dist_j, int dist_neigh)> problems, int globalNoOfProblems)
+            : base(ComposeMessage(problems, globalNoOfProblems)) {
             m_Problems = problems.ToArray();
         }
 

@@ -420,6 +420,13 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             return arg.Boundaries[heightDirection];
         }
 
+        protected override double CrossSectionMeasure(SayeSquare arg, int heightDirection) {
+            // only used for full 2D boxes (surface rules and the top level of the combo rules),
+            // i.e. the cross-section is the other direction
+            Debug.Assert(arg.Dimension == 2);
+            return 2.0 * arg.Diameters[1 - heightDirection];
+        }
+
         public override NodeSet NodeOnRay(MultidimensionalArray X, int direction, double distance)
         {
             MultidimensionalArray nodeArr = X.CloneAs();

@@ -905,7 +905,7 @@ namespace BoSSS.Solution.AdvancedSolvers {
                 this.CurrentLin.TransformSolFrom(SolutionVec, TempSol);
 
                 TempRes = new double[TempSol.Length];
-                EvaluateOperator(1, SolutionVec.Mapping.Fields, TempRes, HomotopyValue);
+                EvaluateOperator(1, SolutionVec.Mapping.Fields, TempRes, HomotopyValue, ApplyRef: true); // same residual as `CurRes`, see ared() in DogLeg
 
                 double nf0 = base.Norm(CurRes);  //.L2NormPow2().MPISum().Sqrt();
                 double nft = base.Norm(TempRes); //.L2NormPow2().MPISum().Sqrt();
@@ -932,7 +932,7 @@ namespace BoSSS.Solution.AdvancedSolvers {
                     lamc = lambda;
 
                     this.CurrentLin.TransformSolFrom(SolutionVec, TempSol);
-                    EvaluateOperator(1, SolutionVec.Mapping.Fields, TempRes, HomotopyValue);
+                    EvaluateOperator(1, SolutionVec.Mapping.Fields, TempRes, HomotopyValue, ApplyRef: true);
 
 
                     //{
@@ -1172,7 +1172,10 @@ namespace BoSSS.Solution.AdvancedSolvers {
                 // actual residual reduction
                 double ared() {
                     this.CurrentLin.TransformSolFrom(SolutionVec, NewSol);
-                    base.EvaluateOperator(1.0, SolutionVec.Fields, temp, HomotopyValue);
+                    // ApplyRef: same residual as `CurRes` (see NewtonStep), i.e. without the equation which is replaced by the pressure reference point;
+                    // otherwise, if that equation is not exactly redundant (e.g. closure errors of cut-cell rules), its residual cannot be reduced by any step,
+                    // every trial step looks worse and the trust region collapses to `delta_min`
+                    base.EvaluateOperator(1.0, SolutionVec.Fields, temp, HomotopyValue, ApplyRef: true);
 
                     return l2_CurRes - temp.MPI_L2Norm();
                 }

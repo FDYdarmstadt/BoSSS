@@ -2649,8 +2649,11 @@ namespace BoSSS.Foundation.XDG {
                 //
 
 
-                if (TopologyProblems.Count > 0) {
-                    LevelSetTopologyException exception = new LevelSetTopologyException(TopologyProblems);
+                // the check above is local; the decision to throw must be collective, otherwise
+                // the processes without a local problem would wait forever in the next MPI call
+                int globalNoOfTopologyProblems = TopologyProblems.Count.MPISum(m_gDat.CellPartitioning.MPI_Comm);
+                if (globalNoOfTopologyProblems > 0) {
+                    LevelSetTopologyException exception = new LevelSetTopologyException(TopologyProblems, globalNoOfTopologyProblems);
                     foreach (var reference in m_Observers) {
                         IObserver<LevelSetRegions> observer = reference.Target;
                         if (observer != null) {

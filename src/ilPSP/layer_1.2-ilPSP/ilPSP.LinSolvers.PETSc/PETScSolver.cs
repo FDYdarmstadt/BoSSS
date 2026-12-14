@@ -81,6 +81,12 @@ namespace ilPSP.LinSolvers.PETSc {
         /// <summary>Native PETSc error description from the most recent failure.</summary>
         public string LastErrorMessage { get; private set; }
 
+        /// <summary>
+        /// Report on the failed sub-solvers if the most recent solve ended with a preconditioner failure or a
+        /// non-finite residual (on MPI rank 0 only, null otherwise), see <see cref="PETScFailureReport"/>.
+        /// </summary>
+        public string LastFailureReport { get; private set; }
+
         /// <summary>Configures the derived solver's KSP and preconditioner.</summary>
         protected abstract void ConfigureKsp();
 
@@ -177,6 +183,7 @@ namespace ilPSP.LinSolvers.PETSc {
                 ResidualNorm = residualNorm;
                 if(EnableKspConvergedReason)
                     WriteConvergedReason(reason, iterations, residualNorm);
+                ReportFailure(reason, residualNorm, tr);
                 ValidateResult(x, residualNorm, reason);
                 return new SolverResult { Converged = reason > 0, NoOfIterations = iterations, RunTime = stopwatch.Elapsed };
             }
@@ -241,11 +248,39 @@ namespace ilPSP.LinSolvers.PETSc {
             }
         }
 
+        /// <summary>
+        /// After a preconditioner failure or a non-finite residual, writes a <see cref="PETScFailureReport"/>
+        /// (which sub-solver failed, and why) to standard output of rank 0 and to the trace.
+        /// </summary>
+        /// <remarks>
+        /// Collective: whether a report is created is decided over all ranks, since a failed sub-solver, e.g. the
+        /// factorization of one additive-Schwarz block, is often detected on one rank only.
+        /// </remarks>
+        void ReportFailure(int reason, double residualNorm, FuncTrace tr) {
+            bool localFailure = reason == PETScFailureReport.KspDivergedPcFailed
+                || reason == PETScFailureReport.KspDivergedNanOrInf
+                || double.IsNaN(residualNorm) || double.IsInfinity(residualNorm);
+            if(!localFailure.MPIOr(csMPI.Raw._COMM.WORLD)) {
+                LastFailureReport = null;
+                return;
+            }
+
+            string report = PETScFailureReport.Create(m_Native, m_Ksp, csMPI.Raw._COMM.WORLD, reason, residualNorm);
+            LastFailureReport = report;
+            if(report != null) {
+                Console.WriteLine(report); // next to the KSP output; tr.Error would print it a second time, to stderr
+                tr.Info(report);
+            }
+        }
+
         static void ValidateResult(IList<double> solution, double residualNorm, int reason) {
-            if(reason <= 0) throw new ArithmeticException($"PETSc KSP did not converge; convergence reason {reason}, residual {residualNorm:R}.");
-            if(double.IsNaN(residualNorm) || double.IsInfinity(residualNorm)) throw new ArithmeticException($"PETSc returned non-finite residual {residualNorm}.");
+            if(double.IsNaN(residualNorm) || double.IsInfinity(residualNorm)) // ReportFailure has written a report in this case
+                throw new ArithmeticException($"PETSc returned non-finite residual {residualNorm}, KSP reason {PETScFailureReport.KspReasonName(reason)}; "
+                    + "see the PETSc failure report in the standard output of MPI rank 0.");
             for(int i = 0; i < solution.Count; i++)
                 if(double.IsNaN(solution[i]) || double.IsInfinity(solution[i])) throw new ArithmeticException($"PETSc returned a non-finite solution at local index {i}.");
+            if(reason <= 0)
+                throw new ArithmeticException($"PETSc KSP did not converge; convergence reason {reason}, residual {residualNorm:R}.");
         }
 
         /// <summary>Converts a PETSc error code into a managed exception.</summary>
