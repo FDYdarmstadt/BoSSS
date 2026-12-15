@@ -242,6 +242,30 @@ namespace ApplicationWithIDT {
         public double Mu_Rho { get; internal set; } = 0.95;
 
         /// <summary>
+        /// Robust globalization (only for <see cref="GlobalizationStrategy.LineSearch"/>):
+        /// - a line-search step with alpha below <see cref="Alpha_Stagnation"/> is treated as a failed step, i.e., the regularization parameter gamma is increased;
+        /// - otherwise, gamma is adapted based on the norm of the proposed (un-scaled by alpha) level-set step;
+        /// - a stagnating line search is not treated as convergence by the termination criterion
+        ///   (for at most <see cref="MaxStagnationSteps"/> consecutive steps).
+        /// If false (default), the original behavior is used, where gamma is adapted based on the alpha-scaled step,
+        /// which decreases gamma during line-search stagnation.
+        /// Experimental: this makes BUIDT AcceleratingShock robust against round-off perturbations,
+        /// but it slows down the final convergence (keeps gamma large) for other cases, e.g. SAIDT CurvedShock_Eccomas22,
+        /// see .agent/kummer/tensorproductoptimization/FINDINGS.md.
+        /// </summary>
+        public bool RobustGlobalization { get; set; } = false;
+
+        /// <summary>
+        /// see <see cref="RobustGlobalization"/>
+        /// </summary>
+        public double Alpha_Stagnation { get; set; } = 1e-3;
+
+        /// <summary>
+        /// see <see cref="RobustGlobalization"/>
+        /// </summary>
+        public int MaxStagnationSteps { get; set; } = 5;
+
+        /// <summary>
         /// Reinitialization parameters
         /// </summary>
         public bool ApplyReiInit { get; set; } = true;

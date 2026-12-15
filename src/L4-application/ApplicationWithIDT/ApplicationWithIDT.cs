@@ -317,6 +317,15 @@ namespace ApplicationWithIDT {
         public double kappa { get; set; }
         public double next_mu { get; set; }
         public double m_alpha { get; set; }
+        /// <summary>
+        /// true, if the line search of the last step stagnated, see <see cref="IDTControl.RobustGlobalization"/>
+        /// </summary>
+        bool LastStepStagnated { get; set; } = false;
+        /// <summary>
+        /// number of consecutive steps with a stagnating line search, see <see cref="IDTControl.RobustGlobalization"/>
+        /// </summary>
+        int NoOfConsecutiveStagnatedSteps { get; set; } = 0;
+        bool UseRobustGlobalization => Control.RobustGlobalization && Control.GlobalizationStrategy == GlobalizationStrategy.LineSearch;
         double res_l1 { get; set; } = 0;
         /// <summary>
         /// computes the predicted value of the merit function for a step s (used for Globalization)
@@ -787,6 +796,10 @@ namespace ApplicationWithIDT {
                         this.PlotCurrentState(0.0, 666, this.Control.SuperSampling);
                     }
                     throw;
+                }
+                if(UseRobustGlobalization) {
+                    LastStepStagnated = m_alpha < Control.Alpha_Stagnation;
+                    NoOfConsecutiveStagnatedSteps = LastStepStagnated ? NoOfConsecutiveStagnatedSteps + 1 : 0;
                 }
 
                 ComputeAndWriteResiduals();
@@ -1586,6 +1599,15 @@ namespace ApplicationWithIDT {
             double[] levelSetStepCoordinates = stepIN.GetSubVector((int)UnknownsMap.TotalLength, LevelSetOptAggregator.GetTotalDOFCount());
             double norm = LevelSetOptAggregator.Norm(levelSetStepCoordinates);
 
+            if(UseRobustGlobalization) {
+                if(LastStepStagnated) {
+                    // failed step: increase regularization (as in Levenberg-Marquardt)
+                    gamma = Math.Min(Math.Max(gamma * Control.tauGamma, Control.Gamma_Min), Control.Gamma_Max);
+                    return;
+                }
+                // stepIN was scaled by alpha in SQPStep; the regularization reacts to the proposed step
+                norm = norm / m_alpha;
+            }
 
             if(norm < Control.sigma_1 * Control.L) {
                 gamma = Math.Max(gamma / Control.tauGamma, Control.Gamma_Min);
@@ -2685,6 +2707,13 @@ namespace ApplicationWithIDT {
             Console.WriteLine("");
             if(CheckTermination(ref success, res_l2, InitResNorm, ResNorms, CurrentStepNo, TerminationMinN, tALNR) &&
                 CheckTermination(ref success, obj_f, Init_obj_f, obj_f_vals, CurrentStepNo, TerminationMinN, tALNR)) {
+                if(UseRobustGlobalization && LastStepStagnated && CurrentStepNo < Control.MaxIterations) {
+                    if(NoOfConsecutiveStagnatedSteps < Control.MaxStagnationSteps) {
+                        Console.WriteLine($"Line search stagnates (alpha = {m_alpha:0.##E+00}, {NoOfConsecutiveStagnatedSteps} consecutive steps): not treated as convergence, gamma = {gamma:0.##E+00}.");
+                        return;
+                    }
+                    Console.WriteLine($"WARNING: terminating/increasing degree although the line search stagnates for {NoOfConsecutiveStagnatedSteps} consecutive steps (alpha = {m_alpha:0.##E+00}); solution may not be converged.");
+                }
                 if(ConservativeFields[0].Basis.Degree >= Control.SolDegree) {
                     this.TerminationKey = true;
                 } else {
