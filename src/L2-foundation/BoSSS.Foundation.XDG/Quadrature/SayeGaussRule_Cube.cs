@@ -258,15 +258,13 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             levelSet.EvaluateHessian(cell, 1, nodeOnPsi, hessian);
             hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 }).CloneAs();
 
-            hessian.ApplyAll(x => Math.Abs(x));
+            MultidimensionalArray refHessian = jacobian.TransposeTo() * hessian * jacobian;
+            refHessian.ApplyAll(x => Math.Abs(x));
 
-            //abs(Hessian) * 0,5 * diameters.^2 = delta ,( square each entry of diameters) , 
-            //this bounds the second error term from taylor series
-            //+ + + + 
             double[] arr = new double[] { arg.Diameters[0], arg.Diameters[1], arg.Diameters[2] };
             psi.SetInactiveDimsToZero(arr);
             MultidimensionalArray diameters = MultidimensionalArray.CreateWrapper(arr, 3, 1);
-            MultidimensionalArray delta = hessian * jacobian * diameters;
+            MultidimensionalArray delta = refHessian * diameters;
 
             delta = delta.ExtractSubArrayShallow(-1, 0);
 
