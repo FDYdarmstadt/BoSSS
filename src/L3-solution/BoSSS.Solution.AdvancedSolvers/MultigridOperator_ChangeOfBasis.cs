@@ -471,10 +471,21 @@ namespace BoSSS.Solution.AdvancedSolvers {
 
                     IndefRows.Sort();
 
+                    // collective decision: if the change-of-basis fails on one rank only and only that rank throws,
+                    // all other ranks hang in the next collective operation until the job is killed
+                    int NoOfFailedLoc = 0;
                     if(someFailed) {
-                        var fcm = new CellMask(this.Mapping.GridData, mask_failedCells);
-                        fcm.SaveToTextFile("CobFailCells.csv", WriteHeader: false);
-                        throw new ArithmeticException("unable to compute change-of-basis/pre-pre-conditioner");
+                        for(int j = 0; j < J; j++)
+                            if(mask_failedCells[j])
+                                NoOfFailedLoc++;
+                    }
+                    int NoOfFailedGlob = NoOfFailedLoc.MPISum(m_comm);
+                    if(NoOfFailedGlob > 0) {
+                        if(NoOfFailedLoc > 0) {
+                            var fcm = new CellMask(this.Mapping.GridData, mask_failedCells);
+                            fcm.SaveToTextFile("CobFailCells.csv", WriteHeader: false);
+                        }
+                        throw new ArithmeticException($"unable to compute change-of-basis/pre-pre-conditioner in {NoOfFailedGlob} cell(s), {NoOfFailedLoc} of them on this MPI rank");
                     }
 
                     //bt.LogDummyblock(stw_Data.Elapsed.Ticks, "Change_of_Basis_data_copy");
