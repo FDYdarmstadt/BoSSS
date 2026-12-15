@@ -57,6 +57,13 @@ namespace BoSSS.Solution.Statistic {
         /// (e.g. the solid of an immersed boundary) are left out, with a warning.
         /// </summary>
         public string[] Species = null;
+
+        /// <summary>
+        /// XDG fields, embedded comparison against the finest mesh: if true (default), a species which is present in a fine cell, but not in its coarse parent cell
+        /// (the interfaces are at different positions on the meshes) is extrapolated from the nearest coarse cell containing the species;
+        /// otherwise it is zero in the injected field, see <see cref="SpatialConvergenceAnalysis.Compute"/>.
+        /// </summary>
+        public bool ExtrapolateMissingSpecies = true;
     }
 
     /// <summary>
@@ -132,8 +139,9 @@ namespace BoSSS.Solution.Statistic {
                             throw new ArgumentException("unable to compare simulations in different spatial dimensions.");
                     }
 
+                    var available = FieldSelector(solver).ToArray(); // evaluated only once, the selector may have side effects
                     fields[k] = expectedRegressionModels.Select(
-                        ttt => FieldSelector(solver).Where(f => f.Identification == ttt.FieldName).Single()).ToArray();
+                        ttt => available.Where(f => f.Identification == ttt.FieldName).Single()).ToArray();
                 }
 
                 // step 2: choose reference (exact solution or finest mesh) for each field
@@ -159,7 +167,7 @@ namespace BoSSS.Solution.Statistic {
                 var results = SpatialConvergenceAnalysis.Compute(
                     NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)fields[k]).ToList(),
                     expectedRegressionModels.Select(m => m.normType).ToArray(),
-                    exactS, options.ExactErrorQuadratureOrder, options.Species);
+                    exactS, options.ExactErrorQuadratureOrder, options.Species, options.ExtrapolateMissingSpecies);
 
                 double[][] hS = results.Select(r => r.h).ToArray();
                 long[][] DOFs = results.Select(r => r.DOFs).ToArray();

@@ -322,6 +322,65 @@ namespace BoSSS.Application.XDGTest {
         }
 
         /// <summary>
+        /// Like <see cref="CreateXDGSpace"/>, but the interface is at the position `x = <paramref name="xInterface"/>`; species A is left, B right of it.
+        /// </summary>
+        static XDGBasis CreateXDGSpaceAt(int res, int p, int resCoarsest, double xInterface) {
+            var Nodes = GenericBlas.Linspace(-1, 1, res + 1);
+            GridCommons grd = Grid2D.Cartesian2DGrid(Nodes, Nodes);
+            DistributeByColumns(grd, GenericBlas.Linspace(-1, 1, resCoarsest + 1));
+            var gdat = grd.GridData;
+            var phi = new LevelSet(new Basis(gdat, 1), "Phi");
+            phi.ProjectField((Func<double[], double>)(X => X[0] - xInterface));
+            var trk = new LevelSetTracker(gdat, CutCellQuadratureMethod.Saye, 1, new[] { "A", "B" }, phi);
+            trk.UpdateTracker(0.0);
+            return new XDGBasis(trk, p);
+        }
+
+        /// <summary>
+        /// The interface is at different positions on the coarse (x = 0.3) and fine mesh (x = -0.05); 
+        /// therefore, there are fine cells with species B, whose coarse parent cell contains only species A.
+        /// For fields which are polynomials of degree p in each species, the injection with 
+        /// <see cref="ConvergenceTestOptions.ExtrapolateMissingSpecies"/> (extrapolation from the nearest coarse cell containing B) is exact;
+        /// without it, B is zero in these cells.
+        /// MPI-parallel: the donor cell may be on another rank.
+        /// </summary>
+        [Test]
+        public static void XDG_InjectionExtrapolatesMissingSpecies([Values(0, 1, 2)] int p) {
+            double ExactA(double[] X) => 1.0 + (p >= 1 ? 0.5 * X[0] + X[1] : 0.0) + (p >= 2 ? X[0] * X[1] : 0.0);
+            double ExactB(double[] X) => 2.0 + (p >= 1 ? X[0] - 0.5 * X[1] : 0.0) + (p >= 2 ? X[0] * X[1] + X[0] * X[0] : 0.0);
+            XDGField Create(XDGBasis b, string name) {
+                var u = new XDGField(b, name);
+                u.GetSpeciesShadowField("A").ProjectField((Func<double[], double>)ExactA);
+                u.GetSpeciesShadowField("B").ProjectField((Func<double[], double>)ExactB);
+                // like in a solver: a species field is zero in the cells where the species is not present
+                foreach(string spc in new[] { "A", "B" })
+                    u.GetSpeciesShadowField(spc).Clear(b.Tracker.Regions.GetSpeciesMask(spc).Complement());
+                return u;
+            }
+
+            var bC = CreateXDGSpaceAt(4, p, 4, 0.3);
+            var bF = CreateXDGSpaceAt(8, p, 4, -0.05);
+            FieldInjection.ComputeFine2CoarseMap((GridData)bF.GridDat, (GridData)bC.GridDat, out int[] Fine2Coarse);
+
+            var uC = Create(bC, "u");
+            var uF = Create(bF, "u");
+            var plain = new XDGField(bF, "plain");
+            FieldInjection.InjectXDGField(Fine2Coarse, plain, uC);
+            var extrapolated = new XDGField(bF, "extrapolated");
+            FieldInjection.InjectXDGField(Fine2Coarse, extrapolated, uC, null, true);
+
+            double ErrorInB(XDGField injected) {
+                var diff = uF.CloneAs();
+                diff.Acc(-1.0, injected);
+                return diff.L2NormSpecies("B");
+            }
+            double errPlain = ErrorInB(plain), errExtrapolated = ErrorInB(extrapolated);
+            Console.WriteLine($"p = {p}: error in species B without extrapolation: {errPlain}, with extrapolation: {errExtrapolated}");
+            Assert.Greater(errPlain, 1.0e-4, "test setup: species B should be missing in a coarse parent cell");
+            Assert.Less(errExtrapolated, 1.0e-10, "extrapolation of the missing species");
+        }
+
+        /// <summary>
         /// The L2-without-mean norm of XDG fields subtracts **one** mean value over all species:
         /// for a difference $d = c$ on both species, the norm is zero; for $d = c \chi_A$, it is $c \sqrt{|A| |B| / |\Omega|}$.
         /// Checked for the embedded (difference field in the fine XDG space) and the approximate comparison.
