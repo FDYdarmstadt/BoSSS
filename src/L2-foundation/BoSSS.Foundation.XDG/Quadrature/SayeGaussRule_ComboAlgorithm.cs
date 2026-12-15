@@ -119,9 +119,8 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye
 
         private void SetLowOrderNodes(TreeNode<T> node) {
             T arg = node.Value;
-            NodeSet c = arg.GetCellCenter();
-            SayeQuadRule surf = BuildSurfaceQuadRule(c, 2, arg.HeightDirection, cell);
-            SurfRule.AddRule(surf);
+            foreach (SayeQuadRule surf in LowOrderSurfaceNodes(arg))
+                SurfRule.AddRule(surf);
             SayeQuadRule volume =  SetLowOrderQuadratureNodes(arg);
             arg.NodesAndWeights.AddRule(volume);
         }

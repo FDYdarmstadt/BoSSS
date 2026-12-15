@@ -468,7 +468,8 @@ namespace BoSSS.Solution.LevelSetTools.SolverWithLevelSetUpdater {
                         // return
                         // ======
 
-                        bool isClosedGlob = isClosed.MPIOr();
+                        // closed only if closed on all processes; a leak on one process must trigger the (collective) near-band projection on all processes
+                        bool isClosedGlob = isClosed.MPIAnd();
 
                         if(addCells == null)
                             addCells = new BitArray(JupL);
