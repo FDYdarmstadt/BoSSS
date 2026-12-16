@@ -35,7 +35,9 @@ namespace BoSSS.Application.BoSSSpad {
     /// <summary>
     /// Standard commands to be used in the Jupyter Notebooks **with a C# - kernel**, of course.
     /// </summary>
-    static public class BoSSSshell {
+    static public partial class BoSSSshell {
+
+        static partial void OnShellInitialized();
 
         /// <summary>
         /// Provides a help text
@@ -174,7 +176,7 @@ namespace BoSSS.Application.BoSSSpad {
                 Console.WriteLine("BoSSSpad is ready to go!");
             }
 
-
+            OnShellInitialized();
         }
 
         /// <summary>
@@ -270,7 +272,7 @@ namespace BoSSS.Application.BoSSSpad {
             if (!System.IO.Directory.Exists(tracingDir))
                 System.IO.Directory.CreateDirectory(tracingDir);
             DateTime nau = DateTime.Now;
-            string bbb = $"{nau.ToString("MMMdd_HHmmss")}-{nau.Millisecond}";
+            string bbb = $"{nau.ToString("MMMdd_HHmmss")}-{nau.Millisecond}-{System.Environment.ProcessId}";
             string baseneme = Path.Combine(tracingDir, $"trace.{bbb}.txt");
             ProfilingFile = Path.Combine(tracingDir, $"profiling_summary.{bbb}.txt");
             Console.WriteLine("Tracing file: " + baseneme);

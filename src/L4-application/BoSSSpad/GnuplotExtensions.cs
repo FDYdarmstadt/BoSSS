@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 using ilPSP;
+using BoSSS.Application.FileBasedApps;
 using BoSSS.Platform;
 using BoSSS.Solution.Gnuplot;
 using System.Drawing;
@@ -87,7 +88,10 @@ namespace BoSSS.Application.BoSSSpad {
             if (fi.Exists && fi.Length > 0) {
                 string SVGtext = File.ReadAllText(OutfileName);
                 File.Delete(OutfileName);
-                return new Microsoft.AspNetCore.Html.HtmlString(SVGtext);
+                var svg = new Microsoft.AspNetCore.Html.HtmlString(SVGtext);
+                if (HtmlOutput.IsActive)
+                    HtmlOutput.WriteHtmlValue(svg, fromPlotNow: true);
+                return svg;
                 //return Image.FromFile(OutfileName); // it seems, the image object does not work anymore when the file is deleted
             } else {
                 Console.Error.WriteLine("Gnuplot output file empty or non-existent.");

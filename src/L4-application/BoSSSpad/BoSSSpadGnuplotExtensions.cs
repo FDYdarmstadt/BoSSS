@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 using ilPSP;
+using BoSSS.Application.FileBasedApps;
 using BoSSS.Platform;
 using BoSSS.Solution.Gnuplot;
 using System.Drawing;
@@ -53,9 +54,6 @@ namespace BoSSS.Application.BoSSSpad {
     /// Spice up Gnuplot.
     /// </summary>
     public static class BoSSSpadGnuplotExtensions {
-
-
-
 
         /// <summary>
         /// Hack for <see cref="PlotNow(Gnuplot)"/>
@@ -146,7 +144,10 @@ namespace BoSSS.Application.BoSSSpad {
             if (PlotMode == PlotNowMode.CairoLatex) {
                 return cl;
             } else {
-                return cl.PreviewSVG();
+                var svg = cl.PreviewSVG();
+                if (HtmlOutput.IsActive)
+                    HtmlOutput.WriteHtmlValue(svg, fromPlotNow: true);
+                return svg;
             }
         }
 

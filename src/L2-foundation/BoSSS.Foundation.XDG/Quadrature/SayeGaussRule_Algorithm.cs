@@ -189,14 +189,58 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
 
         private void SetLowOrderNodes(TreeNode<T> node) {
             T arg = node.Value;
-            SayeQuadRule newRule;
-            NodeSet c = arg.GetCellCenter();
             if (arg.Surface) {
-                newRule = BuildSurfaceQuadRule(c, 2, arg.HeightDirection, cell);
+                foreach (SayeQuadRule surfaceNode in LowOrderSurfaceNodes(arg))
+                    arg.NodesAndWeights.AddRule(surfaceNode);
             } else {
-                newRule = SetLowOrderQuadratureNodes(arg);
+                arg.NodesAndWeights.AddRule(SetLowOrderQuadratureNodes(arg));
             }
-            arg.NodesAndWeights.AddRule(newRule);
+        }
+
+        /// <summary>
+        /// Low-order surface rule for a box <paramref name="arg"/> in which no suitable height direction was found
+        /// within the maximum number of subdivisions:
+        /// one line through the center of the box, in the most promising height direction k
+        /// (fixed directions, e.g. the normal of a face, are excluded);
+        /// a node at each root of the level set(s) on this line, with the weight of a one-point rule on the cross-section
+        /// of the box perpendicular to k, times the usual surface factor |∇φ|/|∂_k φ|.
+        /// </summary>
+        /// <remarks>
+        /// - Previously, one node was placed at the center of the box (i.e., not on the interface),
+        ///   with a weight that was not scaled to the size of the box,
+        ///   and with the height direction never set on this path (i.e. 0).
+        ///   For faces of 3D cells, direction 0 can be the face normal, whose derivative is zero in the face rules: then the weight was infinite.
+        /// - Nodes with a non-finite weight (∂_k φ = 0 at the root) are dropped.
+        /// </remarks>
+        protected List<SayeQuadRule> LowOrderSurfaceNodes(T arg) {
+            var ret = new List<SayeQuadRule>();
+            if (arg.n < 1)
+                return ret;
+
+            NodeSet center = arg.GetCellCenter();
+            int k = FindPromisingHeightDirection(arg.PsiAndS[0].Item1, center);
+            double crossSection = CrossSectionMeasure(arg, k);
+            double[] bounds = GetBoundaries(arg, k);
+
+            ISortedBoundedList<double> roots = new SayeSortedList(2 + arg.n, 1.0e-14);
+            roots.SetBounds(bounds[0], bounds[1]);
+            MultidimensionalArray X = ((MultidimensionalArray)center).CloneAs();
+            foreach (Tuple<S, int> psiAndS in arg.PsiAndS) {
+                roots.Add(FindRoots(psiAndS.Item1, X, k, bounds, this.cell));
+            }
+
+            for (int i = 1; i < roots.Count() - 1; ++i) {
+                X[0, k] = roots[i];
+                SayeQuadRule surfaceNode = BuildSurfaceQuadRule(X, crossSection, k, this.cell);
+                bool finite = true;
+                for (int iNode = 0; iNode < surfaceNode.NoOfNodes; iNode++) {
+                    double w = surfaceNode.Weights[iNode];
+                    finite &= !(double.IsNaN(w) || double.IsInfinity(w));
+                }
+                if (finite)
+                    ret.Add(surfaceNode);
+            }
+            return ret;
         }
 
         //Algorithm 1
@@ -282,6 +326,13 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
         protected abstract SayeQuadRule BuildSurfaceQuadRule(MultidimensionalArray X, double X_weight, int heightDirection, int cell);
 
         public abstract double[] GetBoundaries(T arg, int heightDirection);
+
+        /// <summary>
+        /// Measure of the cross-section of the box <paramref name="arg"/> perpendicular to <paramref name="heightDirection"/>,
+        /// in the active directions only (i.e. the weight of a one-point rule on that cross-section,
+        /// as the subspace rules of the regular path would have it).
+        /// </summary>
+        protected abstract double CrossSectionMeasure(T arg, int heightDirection);
 
         public abstract NodeSet NodeOnRay(MultidimensionalArray X, int direction, double distance);
 
@@ -387,8 +438,8 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
                         T siblingArg = Subdivide(arg);
                         TreeNode<T>sibling = treeNode.AddSibling(siblingArg);
                         //Recalculate
-                        SayeRecursion(treeNode, subDivisionCount++);
-                        SayeRecursion(sibling, subDivisionCount++);
+                        SayeRecursion(treeNode, subDivisionCount + 1);
+                        SayeRecursion(sibling, subDivisionCount + 1);
                     }
                     else
                     {

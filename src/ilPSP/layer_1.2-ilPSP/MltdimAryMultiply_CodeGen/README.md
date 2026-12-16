@@ -1,6 +1,6 @@
 # Tensor multiply code generator
 
-Requires the .NET 10 SDK. This standalone tool is not included in `internal/src/Master.sln`.
+Requires the .NET 10 SDK. This standalone tool is not included in `internal/src/Master.slnx`.
 It generates `../ilPSP/MultidimensionalArray_CodeGenMultiply.cs`; it does not run tensor products.
 
 From the repository root:

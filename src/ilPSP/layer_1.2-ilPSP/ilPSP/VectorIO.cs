@@ -87,8 +87,6 @@ namespace ilPSP.Utils {
         /// <summary>
         /// For parallel debugging for re-called elements 
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="list"></param>
         /// <param name="filename"></param>
         public static void SaveToTextFileDebugUnsteady(this string str, string filename, string ext = "", bool onlyRank0 = false) {
             int Rank;
@@ -112,7 +110,6 @@ namespace ilPSP.Utils {
         /// <summary>
         /// For parallel debugging for re-called elements 
         /// </summary>
-        /// <typeparam name="T"></typeparam>
         /// <param name="list"></param>
         /// <param name="filename"></param>
         public static void SaveToTextFileDebugUnsteady<T1,T2>(this IDictionary<T1,T2> list, string filename, string ext = "", bool onlyRank0 = false) {

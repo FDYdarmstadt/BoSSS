@@ -258,15 +258,13 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             levelSet.EvaluateHessian(cell, 1, nodeOnPsi, hessian);
             hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 }).CloneAs();
 
-            hessian.ApplyAll(x => Math.Abs(x));
+            MultidimensionalArray refHessian = jacobian.TransposeTo() * hessian * jacobian;
+            refHessian.ApplyAll(x => Math.Abs(x));
 
-            //abs(Hessian) * 0,5 * diameters.^2 = delta ,( square each entry of diameters) , 
-            //this bounds the second error term from taylor series
-            //+ + + + 
             double[] arr = new double[] { arg.Diameters[0], arg.Diameters[1], arg.Diameters[2] };
             psi.SetInactiveDimsToZero(arr);
             MultidimensionalArray diameters = MultidimensionalArray.CreateWrapper(arr, 3, 1);
-            MultidimensionalArray delta = hessian * jacobian * diameters;
+            MultidimensionalArray delta = refHessian * diameters;
 
             delta = delta.ExtractSubArrayShallow(-1, 0);
 
@@ -292,7 +290,7 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
 
                 return suitable;
             }
-            return true;
+            return false;
         }
 
         protected override LinearSayeSpace<Cube> Subdivide(LinearSayeSpace<Cube> Arg)
@@ -520,6 +518,16 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
         public override double[] GetBoundaries(LinearSayeSpace<Cube> arg, int heightDirection)
         {
             return arg.Boundaries[heightDirection];
+        }
+
+        protected override double CrossSectionMeasure(LinearSayeSpace<Cube> arg, int heightDirection) {
+            // inactive directions (e.g. the normal of a face, for the face rules) do not count
+            double measure = 1.0;
+            for (int j = 0; j < 3; ++j) {
+                if (j != heightDirection && arg.DimActive(j))
+                    measure *= 2.0 * arg.Diameters[j];
+            }
+            return measure;
         }
 
         public override NodeSet NodeOnRay(MultidimensionalArray X, int direction, double distance)
