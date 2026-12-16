@@ -48,23 +48,21 @@ namespace BoSSS.Foundation.XDG {
         /// </param>
         /// <param name="speciesToEvaluateIDs"></param>
         /// <param name="U"></param>
-        virtual public void ProjectFunctionXDG(double alpha, Func<Vector, double[], int, double> f,  IList<SpeciesId> speciesToEvaluateIDs, params XDGField[] U) {
+        virtual public void ProjectFunctionXDG(double alpha, Func<Vector, double[], int, double> f, IList<SpeciesId> speciesToEvaluateIDs, params XDGField[] U) {
             var LsTrk = this.Basis.Tracker;
-            IList<string> speciesToEvaluateNames = new List<string>(); 
-            foreach (SpeciesId spcID in speciesToEvaluateIDs)
-            {
+            IList<string> speciesToEvaluateNames = new List<string>();
+            foreach(SpeciesId spcID in speciesToEvaluateIDs) {
                 speciesToEvaluateNames.Add(LsTrk.GetSpeciesName(spcID));
             }
             string[] Dom = new string[U.Length];
-            for (int i = 0; i < Dom.Length; i++)
+            for(int i = 0; i < Dom.Length; i++)
                 Dom[i] = "_" + i;
 
             string[] Cod = new string[] { "res" };
 
             XDifferentialOperatorMk2 src = new XDifferentialOperatorMk2(0.1, speciesToEvaluateNames.ToArray<string>());
 
-            foreach (string spc in speciesToEvaluateNames)
-            {
+            foreach(string spc in speciesToEvaluateNames) {
                 src.EquationComponents[Cod[0]].Add(new ProjectFunctionSource(spc, f, Dom));
             }
             src.FluxesAreNOTMultithreadSafe = false;
@@ -76,7 +74,7 @@ namespace BoSSS.Foundation.XDG {
             ev.Evaluate(alpha, 1.0, this.CoordinateVector);
 
             //Next, in the cut cells, we need to multiply the CoordinateVector with the Inverse Mass Matrix
-            
+
             int deg = this.Basis.Degree;
             int N = this.CoordinateVector.Length;
             double[] tmp = new double[N];
@@ -87,7 +85,7 @@ namespace BoSSS.Foundation.XDG {
 
             var MMF = LsTrk.GetXDGSpaceMetrics(LsTrk.SpeciesIdS, order2Pick).MassMatrixFactory;
             var MM = MMF.GetMassMatrix(this.Mapping, inverse: true);
-            
+
             MM.SpMV(1.0, this.CoordinateVector, 0.0, tmp);
 
             this.CoordinateVector.SetV(tmp);
@@ -146,7 +144,7 @@ namespace BoSSS.Foundation.XDG {
 
             public string ValidSpecies => species;
 
-            public ProjectFunctionSource(string species, Func<Vector, double[], int, double> f,string[] Dom) {
+            public ProjectFunctionSource(string species, Func<Vector, double[], int, double> f, string[] Dom) {
                 this.species = species;
                 this.f = f;
                 arguments = Dom;

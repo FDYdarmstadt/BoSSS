@@ -208,9 +208,14 @@ namespace BoSSS.Solution.Statistic {
         /// XDG fields only: names of the species which take part in the error and in the mean value of L2noMean; applies to all methods (exact solution, embedded, approximate).
         /// If null, the selection is automatic, see <see cref="SelectSpecies"/>, and a warning is issued if species are left out.
         /// </param>
+        /// <param name="extrapolateMissingSpecies">
+        /// XDG fields, embedded comparison only: if true (default), a species which is present in a fine cell but not in its coarse parent cell
+        /// (the interfaces are at different positions on the meshes) is extrapolated from the nearest coarse cell containing the species,
+        /// instead of being zero in the injected field, see <see cref="FieldInjection.InjectXDGField"/>.
+        /// </param>
         /// <returns>one result for each field</returns>
         public static SpatialConvergenceResult[] Compute(IList<IEnumerable<DGField>> fields, NormType[] norms,
-            Func<string, ScalarFunction>[][] exactSolutions = null, int exactErrorQuadratureOrder = -1, string[] species = null) {
+            Func<string, ScalarFunction>[][] exactSolutions = null, int exactErrorQuadratureOrder = -1, string[] species = null, bool extrapolateMissingSpecies = true) {
             using(var tr = new FuncTrace()) {
                 int NoOfMeshes = fields.Count;
                 var fieldsArr = fields.Select(ff => ff.ToArray()).ToArray();
@@ -264,7 +269,7 @@ namespace BoSSS.Solution.Statistic {
 
                     var subset = NoOfMeshes.ForLoop(k => (IEnumerable<DGField>)iExp.Select(i => fieldsArr[k][i]).ToArray()).ToList();
                     var ntS = ResolveAutomatic(subset, iExp.Select(i => norms[i]).ToArray(), out _);
-                    CompareWithFinest(subset, ntS, iExp.Select(i => speciesPerField[i]).ToArray(), out var h, out var dofs, out var errs);
+                    CompareWithFinest(subset, ntS, iExp.Select(i => speciesPerField[i]).ToArray(), extrapolateMissingSpecies, out var h, out var dofs, out var errs);
 
                     for(int j = 0; j < iExp.Length; j++) {
                         int i = iExp[j];
@@ -364,10 +369,11 @@ namespace BoSSS.Solution.Statistic {
         /// </param>
         /// <param name="nts">norm for each field; must not be method-automatic (<see cref="ResolveAutomatic"/>)</param>
         /// <param name="species">XDG fields: the species taking part, for each field, see <see cref="SelectSpecies"/>; null: all</param>
+        /// <param name="extrapolateMissingSpecies">XDG fields, embedded norms: see <see cref="FieldInjection.InjectXDGField"/></param>
         /// <param name="h">on exit, the mesh sizes (<see cref="MeshSize"/>) of all meshes but the finest</param>
         /// <param name="dofs">on exit, for each field the DOFs (<see cref="GetDOFs"/>) of the meshes, correlates with <paramref name="h"/></param>
         /// <param name="errors">on exit, for each field the errors, correlates with <paramref name="h"/></param>
-        static void CompareWithFinest(IList<IEnumerable<DGField>> fields, NormType[] nts, string[][] species,
+        static void CompareWithFinest(IList<IEnumerable<DGField>> fields, NormType[] nts, string[][] species, bool extrapolateMissingSpecies,
             out double[] h, out long[][] dofs, out double[][] errors) {
             using(var tr = new FuncTrace()) {
                 // sort by mesh resolution, filter equal meshes
@@ -425,7 +431,7 @@ namespace BoSSS.Solution.Statistic {
                             case NormType.L2noMean_embedded:
                             case NormType.H1_embedded: {
                                     DGField error = fine.CloneAs();
-                                    error.Acc(-1.0, FieldInjection.Inject(coarse, fine, Fine2Coarse[iLevel], fine.Identification + "-inj-" + iLevel));
+                                    error.Acc(-1.0, FieldInjection.Inject(coarse, fine, Fine2Coarse[iLevel], fine.Identification + "-inj-" + iLevel, extrapolateMissingSpecies));
                                     switch(nts[i]) {
                                         case NormType.L2_embedded: errors[i][iLevel] = (error is XDGField xe) ? xe.L2NormSpeciesSubset(spc) : error.L2Norm(); break;
                                         case NormType.L2noMean_embedded: errors[i][iLevel] = error.L2Norm_IgnoreMean(null, spc); break;

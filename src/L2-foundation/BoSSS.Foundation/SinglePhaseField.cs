@@ -368,9 +368,9 @@ namespace BoSSS.Foundation {
             r.m_Identification = this.Identification; // works also if this.Identification is null!
 
             if (this.m_Mda_Coordinates.IsContinuous && r.m_Mda_Coordinates.IsContinuous) {
-                Array.Copy(this.m_Mda_Coordinates.Storage, r.m_Mda_Coordinates.Storage, this.m_Mda_Coordinates.Length);
+                r.m_Mda_Coordinates.Set(this.m_Mda_Coordinates);
             } else {
-                throw new NotImplementedException("todo");
+                r.Acc(1.0, this);
             }
 
             return r;
