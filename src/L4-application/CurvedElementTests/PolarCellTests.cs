@@ -1,3 +1,7 @@
+// What is tested: the geometry of the exact polar cells (Square_Polar, Cube_Polar), without cut cells or a solver: mapping,
+// inverse mapping (also outside of the cell), Jacobian determinant, cell volumes, edge lengths (3D: face areas) and normals
+// (the full outward unit vector), compared with closed-form values, and bounding boxes, compared with a sampling of the arcs;
+// on a periodic wedge, a full ring and a graded sector across phi = 180° (2D), and on a periodic cylinder wedge and a graded sector (3D).
 using System;
 using BoSSS.Foundation;
 using BoSSS.Foundation.Grid;
@@ -14,7 +18,8 @@ namespace BoSSS.Application.CurvedElementTests {
     /// Geometry of polar cells (<see cref="CellType.Square_Polar"/> and <see cref="CellType.Cube_Polar"/>, i.e. annular sectors and
     /// sectors of cylindrical shells with the exact mapping, see <see cref="PolarCellMapping"/>) on grids of
     /// <see cref="Grid2D.CurvedSquareGrid"/> and <see cref="Grid3D.CylinderGrid"/>: mapping, inverse mapping (inside and outside
-    /// of the cells), Jacobian determinant, cell volumes, bounding boxes, edge (face) areas and normals, compared with the exact values.
+    /// of the cells), Jacobian determinant, cell volumes, bounding boxes, edge (face) areas and outward unit normals, compared with the
+    /// exact values.
     /// </summary>
     [TestFixture]
     public static class PolarCellTests {
@@ -25,8 +30,8 @@ namespace BoSSS.Application.CurvedElementTests {
         }
 
         /// <summary>
-        /// - periodic wedge 1 ≤ r ≤ 2, 0° ≤ φ ≤ 67.3°, as <see cref="CurvedWedgeHelpers.CreateGrid"/>
-        /// - full ring 1 ≤ r ≤ 2
+        /// - periodic wedge 1 ≤ r ≤ 2, 0° ≤ φ ≤ 67.3°, as <see cref="CurvedWedgeHelpers.CreateGrid"/> (resolution 1)
+        /// - full ring 1 ≤ r ≤ 2, as <see cref="CurvedWedgeHelpers.CreateGrid"/> (resolution 1, full ring)
         /// - radially graded sector 0.5 ≤ r ≤ 2, 135° ≤ φ ≤ 225°, i.e. across the branch cut of atan2 at φ = ±180°
         ///
         /// In the ring and in the sector, some arcs cross a coordinate axis inside of a cell, i.e. the bounding box of these cells
@@ -34,22 +39,25 @@ namespace BoSSS.Application.CurvedElementTests {
         /// </summary>
         [Test]
         public static void PolarCellGeometry() {
+            double[] rNodes = CurvedWedgeHelpers.RadialNodes(1);
             Assert.Multiple(delegate () {
-                CheckGeometry("periodic wedge", GenericBlas.Linspace(1, 2, 5), GenericBlas.Linspace(0, 0.187, 11), periodic: true);
-                CheckGeometry("full ring", GenericBlas.Linspace(1, 2, 5), GenericBlas.Linspace(0, 1, 55), periodic: false);
+                CheckGeometry("periodic wedge", rNodes, GenericBlas.Linspace(0, CurvedWedgeHelpers.WedgeFraction, CurvedWedgeHelpers.WedgeCellsPerResolution + 1), periodic: true);
+                CheckGeometry("full ring", rNodes, GenericBlas.Linspace(0, 1, CurvedWedgeHelpers.RingCellsPerResolution + 1), periodic: false);
                 CheckGeometry("graded sector across 180°", new[] { 0.5, 0.6, 0.8, 1.2, 2.0 }, GenericBlas.Linspace(0.375, 0.625, 6), periodic: false);
             });
         }
 
         /// <summary>
         /// 3D version of <see cref="PolarCellGeometry"/> (<see cref="CellType.Cube_Polar"/>), on grids of <see cref="Grid3D.CylinderGrid"/>:
-        /// - cylinder wedge 1 ≤ r ≤ 2, 0° ≤ φ ≤ 67.3°, 0 ≤ z ≤ 1, periodic in φ and z, as <see cref="CurvedWedgeHelpers.CreateGrid3D"/>
+        /// - cylinder wedge 1 ≤ r ≤ 2, 0° ≤ φ ≤ 67.3°, 0 ≤ z ≤ 1, periodic in φ and z, as <see cref="CurvedWedgeHelpers.CreateGrid3D"/> (resolution 1)
         /// - radially graded sector 0.5 ≤ r ≤ 2, 135° ≤ φ ≤ 225° (across the branch cut of atan2 at φ = ±180°), -0.5 ≤ z ≤ 1, non-uniform in z
         /// </summary>
         [Test]
         public static void PolarCellGeometry3D() {
             Assert.Multiple(delegate () {
-                CheckGeometry3D("periodic cylinder wedge", GenericBlas.Linspace(1, 2, 5), GenericBlas.Linspace(0, 0.187, 11), GenericBlas.Linspace(0, 1, 5), periodic: true);
+                CheckGeometry3D("periodic cylinder wedge", CurvedWedgeHelpers.RadialNodes(1),
+                    GenericBlas.Linspace(0, CurvedWedgeHelpers.WedgeFraction, CurvedWedgeHelpers.WedgeCellsPerResolution + 1),
+                    GenericBlas.Linspace(0, CurvedWedgeHelpers.Height, CurvedWedgeHelpers.AxialCellsPerResolution + 1), periodic: true);
                 CheckGeometry3D("graded sector across 180°", new[] { 0.5, 0.6, 0.8, 1.2, 2.0 }, GenericBlas.Linspace(0.375, 0.625, 6), new[] { -0.5, 0.0, 0.3, 1.0 }, periodic: false);
             });
         }
@@ -80,6 +88,11 @@ namespace BoSSS.Application.CurvedElementTests {
             GridData gdat = Grid2D.CurvedSquareGrid(rNodes, sNodes, CellType.Square_Polar, PeriodicS: periodic).GridData;
             int nS = sNodes.Length - 1;
 
+            // extent of the cell with global ID gid in polar coordinates
+            (double rA, double rB, double phiA, double phiB) Extents(long gid) {
+                return (rNodes[gid / nS], rNodes[gid / nS + 1], 2 * Math.PI * sNodes[gid % nS], 2 * Math.PI * sNodes[gid % nS + 1]);
+            }
+
             // nodes inside of the reference cell (a quadrature rule), and outside of it (scaled by 1.5),
             // as for the extrapolation into neighbor cells
             NodeSet nodesIn = gdat.Cells.GetRefElement(0).GetQuadratureRule(6).Nodes;
@@ -90,9 +103,7 @@ namespace BoSSS.Application.CurvedElementTests {
             double errMapping = 0, errDetJ = 0, errInverse = 0, errVolume = 0, errBoundingBox = 0;
             int J = gdat.Cells.NoOfLocalUpdatedCells;
             for(int j = 0; j < J; j++) {
-                long gid = gdat.iLogicalCells.GetGlobalID(j);
-                double rA = rNodes[gid / nS], rB = rNodes[gid / nS + 1];
-                double phiA = 2 * Math.PI * sNodes[gid % nS], phiB = 2 * Math.PI * sNodes[gid % nS + 1];
+                var (rA, rB, phiA, phiB) = Extents(gdat.iLogicalCells.GetGlobalID(j));
 
                 // mapping and Jacobian determinant
                 MultidimensionalArray X = gdat.GlobalNodes.GetValue_Cell(nodesIn, j, 1);
@@ -138,7 +149,9 @@ namespace BoSSS.Application.CurvedElementTests {
                 }
             }
 
-            // edges: arcs (both vertices at the same radius) and radial edges
+            // edges: arcs (both vertices at the same radius) and radial edges;
+            // the normal must be the outward unit normal of the IN cell (cell 0 of the edge, from which the edge is evaluated, also on
+            // periodic edges): -e_r on its arc r = rA, +e_r on r = rB, -e_φ on its radial edge φ = φA, +e_φ on φ = φB
             double errEdgeLength = 0, errNormal = 0;
             int E = gdat.Edges.Count;
             for(int e = 0; e < E; e++) {
@@ -153,14 +166,20 @@ namespace BoSSS.Application.CurvedElementTests {
                     : Math.Abs(rQ - rP);
                 errEdgeLength = Math.Max(errEdgeLength, Math.Abs(gdat.Edges.GetEdgeArea(e) - length_exact) / length_exact);
 
-                // the normals are radial on arcs and orthogonal to the radius on radial edges
+                // side of the IN cell on which the edge lies, i.e. the sign of the outward normal w.r.t. e_r (arcs) resp. e_φ (radial edges)
+                var (rA_in, rB_in, phiA_in, phiB_in) = Extents(gdat.iLogicalCells.GetGlobalID(gdat.Edges.CellIndices[e, 0]));
+                double sign = isArc
+                    ? OutwardSign(rP - rA_in, rP - rB_in, rB_in)
+                    : OutwardSign(WrapAngle(Math.Atan2(yP, xP) - phiA_in), WrapAngle(Math.Atan2(yP, xP) - phiB_in), 1.0);
+
                 NodeSet edgeNodes = KrefEdge.GetQuadratureRule(4).Nodes;
                 MultidimensionalArray x = gdat.GlobalNodes.GetValue_EdgeSV(edgeNodes, e, 1);
                 MultidimensionalArray normals = gdat.Edges.NormalsCache.GetNormals_Edge(edgeNodes, e, 1);
                 for(int k = 0; k < edgeNodes.NoOfNodes; k++) {
-                    double r = Math.Sqrt(x[0, k, 0].Pow2() + x[0, k, 1].Pow2());
-                    double n_radial = (normals[0, k, 0] * x[0, k, 0] + normals[0, k, 1] * x[0, k, 1]) / r;
-                    errNormal = Math.Max(errNormal, isArc ? Math.Abs(Math.Abs(n_radial) - 1) : Math.Abs(n_radial));
+                    double phi = Math.Atan2(x[0, k, 1], x[0, k, 0]);
+                    double nx_exact = isArc ? sign * Math.Cos(phi) : -sign * Math.Sin(phi);
+                    double ny_exact = isArc ? sign * Math.Sin(phi) : sign * Math.Cos(phi);
+                    errNormal = Math.Max(errNormal, Math.Sqrt((normals[0, k, 0] - nx_exact).Pow2() + (normals[0, k, 1] - ny_exact).Pow2()));
                 }
             }
 
@@ -183,6 +202,12 @@ namespace BoSSS.Application.CurvedElementTests {
             GridData gdat = Grid3D.CylinderGrid(rNodes, sNodes, zNodes, CellType.Cube_Polar, PeriodicZ: periodic, PeriodicS: periodic).GridData;
             int nR = rNodes.Length - 1, nS = sNodes.Length - 1;
 
+            // extent of the cell with global ID gid in cylindrical coordinates
+            (double rA, double rB, double phiA, double phiB, double zA, double zB) Extents(long gid) {
+                long iR = gid % nR, iS = (gid / nR) % nS, iZ = gid / (nR * nS);
+                return (rNodes[iR], rNodes[iR + 1], 2 * Math.PI * sNodes[iS], 2 * Math.PI * sNodes[iS + 1], zNodes[iZ], zNodes[iZ + 1]);
+            }
+
             // nodes inside of the reference cell (a quadrature rule), and outside of it (scaled by 1.5)
             NodeSet nodesIn = gdat.Cells.GetRefElement(0).GetQuadratureRule(6).Nodes;
             int K = nodesIn.NoOfNodes;
@@ -192,11 +217,7 @@ namespace BoSSS.Application.CurvedElementTests {
             double errMapping = 0, errDetJ = 0, errInverse = 0, errVolume = 0, errBoundingBox = 0;
             int J = gdat.Cells.NoOfLocalUpdatedCells;
             for(int j = 0; j < J; j++) {
-                long gid = gdat.iLogicalCells.GetGlobalID(j);
-                long iR = gid % nR, iS = (gid / nR) % nS, iZ = gid / (nR * nS);
-                double rA = rNodes[iR], rB = rNodes[iR + 1];
-                double phiA = 2 * Math.PI * sNodes[iS], phiB = 2 * Math.PI * sNodes[iS + 1];
-                double zA = zNodes[iZ], zB = zNodes[iZ + 1];
+                var (rA, rB, phiA, phiB, zA, zB) = Extents(gdat.iLogicalCells.GetGlobalID(j));
 
                 // mapping and Jacobian determinant
                 MultidimensionalArray X = gdat.GlobalNodes.GetValue_Cell(nodesIn, j, 1);
@@ -244,7 +265,9 @@ namespace BoSSS.Application.CurvedElementTests {
                 }
             }
 
-            // faces: classified by their vertices into planes z = const, cylinders r = const and half-planes φ = const
+            // faces: classified by their vertices into planes z = const, cylinders r = const and half-planes φ = const;
+            // the normal must be the outward unit normal of the IN cell (cell 0 of the face, from which the face is evaluated, also on
+            // periodic faces): ∓e_z on its faces z = zA, zB, ∓e_r on r = rA, rB, ∓e_φ on φ = φA, φB
             double errFaceArea = 0, errNormal = 0;
             int E = gdat.Edges.Count;
             for(int e = 0; e < E; e++) {
@@ -269,18 +292,21 @@ namespace BoSSS.Application.CurvedElementTests {
                     : (rMax - rMin) * (zMax - zMin);
                 errFaceArea = Math.Max(errFaceArea, Math.Abs(gdat.Edges.GetEdgeArea(e) - area_exact) / area_exact);
 
-                // the normals are ±e_z on planes z = const, radial on cylinders, and orthogonal to the radius and to e_z on half-planes
+                // side of the IN cell on which the face lies, i.e. the sign of the outward normal w.r.t. e_z, e_r resp. e_φ
+                var (rA_in, rB_in, phiA_in, phiB_in, zA_in, zB_in) = Extents(gdat.iLogicalCells.GetGlobalID(gdat.Edges.CellIndices[e, 0]));
+                double sign = isPlaneZ ? OutwardSign(zMin - zA_in, zMin - zB_in, rB_in)
+                    : isCylinder ? OutwardSign(rMax - rA_in, rMax - rB_in, rB_in)
+                    : OutwardSign(WrapAngle(phi0 - phiA_in), WrapAngle(phi0 - phiB_in), 1.0);
+
                 NodeSet faceNodes = KrefFace.GetQuadratureRule(4).Nodes;
                 MultidimensionalArray x = gdat.GlobalNodes.GetValue_EdgeSV(faceNodes, e, 1);
                 MultidimensionalArray normals = gdat.Edges.NormalsCache.GetNormals_Edge(faceNodes, e, 1);
                 for(int k = 0; k < faceNodes.NoOfNodes; k++) {
-                    double r = Math.Sqrt(x[0, k, 0].Pow2() + x[0, k, 1].Pow2());
-                    double n_radial = (normals[0, k, 0] * x[0, k, 0] + normals[0, k, 1] * x[0, k, 1]) / r;
-                    double n_z = normals[0, k, 2];
-                    double err = isPlaneZ ? Math.Max(Math.Abs(n_radial), Math.Abs(Math.Abs(n_z) - 1))
-                        : isCylinder ? Math.Max(Math.Abs(Math.Abs(n_radial) - 1), Math.Abs(n_z))
-                        : Math.Max(Math.Abs(n_radial), Math.Abs(n_z));
-                    errNormal = Math.Max(errNormal, err);
+                    double phi = Math.Atan2(x[0, k, 1], x[0, k, 0]);
+                    double nx_exact = isPlaneZ ? 0.0 : isCylinder ? sign * Math.Cos(phi) : -sign * Math.Sin(phi);
+                    double ny_exact = isPlaneZ ? 0.0 : isCylinder ? sign * Math.Sin(phi) : sign * Math.Cos(phi);
+                    double nz_exact = isPlaneZ ? sign : 0.0;
+                    errNormal = Math.Max(errNormal, Math.Sqrt((normals[0, k, 0] - nx_exact).Pow2() + (normals[0, k, 1] - ny_exact).Pow2() + (normals[0, k, 2] - nz_exact).Pow2()));
                 }
             }
 
@@ -298,6 +324,20 @@ namespace BoSSS.Application.CurvedElementTests {
         /// </summary>
         static double WrapAngle(double phi) {
             return phi - 2 * Math.PI * Math.Round(phi / (2 * Math.PI));
+        }
+
+        /// <summary>
+        /// Sign of the outward normal of a cell lo ≤ q ≤ hi (in one coordinate q) on the side of an edge or face with the coordinate
+        /// q_e, given by the distances <paramref name="dLo"/> = q_e - lo and <paramref name="dHi"/> = q_e - hi:
+        /// -1 at q_e = lo, +1 at q_e = hi; NaN if the edge or face is on neither side (then the check of the normals fails).
+        /// </summary>
+        /// <param name="scale">length scale of the coordinate, for the tolerance</param>
+        static double OutwardSign(double dLo, double dHi, double scale) {
+            if(Math.Abs(dLo) < 1.0e-10 * scale)
+                return -1.0;
+            if(Math.Abs(dHi) < 1.0e-10 * scale)
+                return +1.0;
+            return double.NaN;
         }
 
         /// <summary>

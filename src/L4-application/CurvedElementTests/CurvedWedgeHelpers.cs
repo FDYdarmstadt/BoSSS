@@ -20,6 +20,42 @@ namespace BoSSS.Application.CurvedElementTests {
     /// </summary>
     public static class CurvedWedgeHelpers {
 
+        // geometry of the grids of CreateGrid and CreateGrid3D
+
+        /// <summary> inner radius of the grids of <see cref="CreateGrid"/> and <see cref="CreateGrid3D"/> </summary>
+        internal const double InnerRadius = 1.0;
+
+        /// <summary> outer radius of the grids of <see cref="CreateGrid"/> and <see cref="CreateGrid3D"/> </summary>
+        internal const double OuterRadius = 2.0;
+
+        /// <summary> angle of the periodic wedge, as a fraction of the full circle </summary>
+        internal const double WedgeFraction = 0.187;
+
+        /// <summary> angle of the periodic wedge </summary>
+        internal const double WedgeAngle = 2.0 * Math.PI * WedgeFraction;
+
+        /// <summary> height of the cylinder wedge of <see cref="CreateGrid3D"/> (periodic in z) </summary>
+        internal const double Height = 1.0;
+
+        /// <summary> number of cells in radial direction, per unit of resolution </summary>
+        internal const int RadialCellsPerResolution = 4;
+
+        /// <summary> number of cells in azimuthal direction of the wedge, per unit of resolution </summary>
+        internal const int WedgeCellsPerResolution = 10;
+
+        /// <summary> number of cells in azimuthal direction of the full ring, per unit of resolution </summary>
+        internal const int RingCellsPerResolution = 54;
+
+        /// <summary> number of cells in z-direction of the cylinder wedge, per unit of resolution </summary>
+        internal const int AxialCellsPerResolution = 4;
+
+        /// <summary>
+        /// radial grid nodes, i.e. the radii of the arcs (cylinder faces in 3D) of the grids of <see cref="CreateGrid"/> and <see cref="CreateGrid3D"/>
+        /// </summary>
+        internal static double[] RadialNodes(int resolution) {
+            return GenericBlas.Linspace(InnerRadius, OuterRadius, RadialCellsPerResolution * resolution + 1);
+        }
+
         /// <summary>
         /// Curved 2D annulus grid, 1 &lt;= r &lt;= 2: rotationally periodic wedge or full ring
         /// </summary>
@@ -27,10 +63,10 @@ namespace BoSSS.Application.CurvedElementTests {
         /// <param name="fullRing">false: periodic wedge, true: full ring</param>
         /// <param name="cellType">bicubic <see cref="CellType.Square_16"/> or exact polar <see cref="CellType.Square_Polar"/> cells</param>
         internal static GridCommons CreateGrid(int resolution = 1, bool fullRing = false, CellType cellType = CellType.Square_16) {
-            double[] rNodes = GenericBlas.Linspace(1, 2, 4 * resolution + 1);
+            double[] rNodes = RadialNodes(resolution);
             double[] sNodes = fullRing
-                ? GenericBlas.Linspace(0, 1, 54 * resolution + 1)
-                : GenericBlas.Linspace(0, 0.187, 10 * resolution + 1);
+                ? GenericBlas.Linspace(0, 1, RingCellsPerResolution * resolution + 1)
+                : GenericBlas.Linspace(0, WedgeFraction, WedgeCellsPerResolution * resolution + 1);
             return Grid2D.CurvedSquareGrid(rNodes, sNodes, cellType, PeriodicS: !fullRing);
         }
 
@@ -40,10 +76,25 @@ namespace BoSSS.Application.CurvedElementTests {
         /// <param name="resolution">refinement level: (4 x 10 x 4) * <paramref name="resolution"/> cells in (r, theta, z) direction</param>
         /// <param name="cellType">tricubic <see cref="CellType.Cube_64"/> or exact polar <see cref="CellType.Cube_Polar"/> cells</param>
         internal static GridCommons CreateGrid3D(int resolution = 1, CellType cellType = CellType.Cube_64) {
-            double[] rNodes = GenericBlas.Linspace(1, 2, 4 * resolution + 1);
-            double[] sNodes = GenericBlas.Linspace(0, 0.187, 10 * resolution + 1);
-            double[] zNodes = GenericBlas.Linspace(0, 1, 4 * resolution + 1);
+            double[] rNodes = RadialNodes(resolution);
+            double[] sNodes = GenericBlas.Linspace(0, WedgeFraction, WedgeCellsPerResolution * resolution + 1);
+            double[] zNodes = GenericBlas.Linspace(0, Height, AxialCellsPerResolution * resolution + 1);
             return Grid3D.CylinderGrid(rNodes, sNodes, zNodes, cellType, PeriodicZ: true, PeriodicS: true);
+        }
+
+        /// <summary>
+        /// Whether edge <paramref name="iEdge"/> should be counted on this process when summing over edges with MPI:
+        /// an inter-process edge is counted only on one process (same convention as in DGField.JumpNorm).
+        /// </summary>
+        internal static bool CountEdge(IGridData gdat, int iEdge) {
+            int[,] CellIndices = gdat.iGeomEdges.CellIndices;
+            int Jup = gdat.iGeomCells.NoOfLocalUpdatedCells;
+            int jCell1 = CellIndices[iEdge, 1];
+            if(jCell1 < Jup)
+                return true;
+            long Gidx0 = gdat.GetLogicalCellIndex(CellIndices[iEdge, 0]) + gdat.CellPartitioning.i0;
+            long Gidx1 = gdat.iParallel.GlobalIndicesExternalCells[gdat.GetLogicalCellIndex(jCell1) - Jup];
+            return Gidx0 < Gidx1;
         }
 
         /// <summary>
@@ -127,7 +178,6 @@ namespace BoSSS.Application.CurvedElementTests {
             int[,] CellIndices = gdat.iGeomEdges.CellIndices;
             int[,] E2C = gdat.iGeomEdges.Edge2CellTrafoIndex;
             byte[] EdgeTags = gdat.iGeomEdges.EdgeTags;
-            int Jup = gdat.iGeomCells.NoOfLocalUpdatedCells;
 
             // split the inner edges into periodic and interior (non-periodic) ones
             int E = gdat.iGeomEdges.Count;
@@ -144,22 +194,12 @@ namespace BoSSS.Application.CurvedElementTests {
             var periodicMask = new EdgeMask(gdat, periodicEdges);
             var interiorMask = new EdgeMask(gdat, interiorEdges);
 
-            // same convention as in DGField.JumpNorm: count an inter-process edge only on one process
-            bool CountEdge(int iEdge) {
-                int jCell1 = CellIndices[iEdge, 1];
-                if(jCell1 < Jup)
-                    return true;
-                long Gidx0 = gdat.GetLogicalCellIndex(CellIndices[iEdge, 0]) + gdat.CellPartitioning.i0;
-                long Gidx1 = gdat.iParallel.GlobalIndicesExternalCells[gdat.GetLogicalCellIndex(jCell1) - Jup];
-                return Gidx0 < Gidx1;
-            }
-
             EdgeQuadratureScheme Scheme(EdgeMask m) => new EdgeQuadratureScheme(false, m).AddFixedOrderRules(gdat, quadOrder);
 
             // jump of the velocity vector, from the jumps of the individual components
             double PlainJump(EdgeMask m) => Math.Sqrt(u.Sum(f => f.JumpNorm(Scheme(m)).Pow2()));
 
-            double TotalLength(EdgeMask m) => m.ItemEnum.Where(CountEdge).Sum(e => gdat.iGeomEdges.GetEdgeArea(e)).MPISum();
+            double TotalLength(EdgeMask m) => m.ItemEnum.Where(e => CountEdge(gdat, e)).Sum(e => gdat.iGeomEdges.GetEdgeArea(e)).MPISum();
 
             // periodic transformations and their inverses: one of them maps the OUT-side of a periodic edge onto the IN-side
             var Candidates = new List<AffineTrafo>();
@@ -226,7 +266,7 @@ namespace BoSSS.Application.CurvedElementTests {
                 },
                 delegate (int i0, int Length, MultidimensionalArray ResultsOfIntegration) { // SaveIntegrationResults
                     for(int i = 0; i < Length; i++) {
-                        if(CountEdge(i + i0))
+                        if(CountEdge(gdat, i + i0))
                             accRot += ResultsOfIntegration[i, 0];
                     }
                 }).Execute();

@@ -1,3 +1,7 @@
+// What is tested: the Saye cut-cell quadrature on nonlinear cells, without a solver. 
+// On the wedge and ring grids (2D: bicubic Square_16 and exact polar Square_Polar cells; 3D, Release only: Cube_64 and Cube_Polar), 
+// the integrals of 1, x and x^2 over phase A, phase B and the interface, and the lengths (3D: areas) of the edges in A and B, 
+// are compared with exact values, for a concentric circle/cylinder, an off-center circle and an off-center sphere; in addition, A + B must equal the whole grid.
 using System;
 using System.Linq;
 using BoSSS.Foundation;
@@ -7,7 +11,6 @@ using BoSSS.Foundation.Grid.RefElements;
 using BoSSS.Foundation.Quadrature;
 using BoSSS.Foundation.XDG;
 using ilPSP;
-using ilPSP.Utils;
 using MPI.Wrappers;
 using NUnit.Framework;
 
@@ -16,7 +19,7 @@ namespace BoSSS.Application.CurvedElementTests {
     /// <summary>
     /// Cut-cell (XDG) quadrature on nonlinear cells, on the grids of <see cref="CurvedWedgeHelpers.CreateGrid"/> and
     /// <see cref="CurvedWedgeHelpers.CreateGrid3D"/>: integrals over both phases and over the interface, and the lengths (areas in 3D)
-    /// of the edges in both phases, for circular and cylindrical interfaces where these are known exactly.
+    /// of the edges in both phases, for circular, cylindrical and spherical interfaces where these are known exactly.
     /// </summary>
     [TestFixture]
     public static class CurvedCutCellTests {
@@ -37,13 +40,11 @@ namespace BoSSS.Application.CurvedElementTests {
             Assert.Multiple(delegate () {
                 foreach(CellType cellType in new[] { CellType.Square_16, CellType.Square_Polar }) {
                     foreach(int resolution in new[] { 1, 2 }) {
-                        CheckCutCellQuadrature(ConcentricCircleOnWedge(resolution, cellType), levelSetDegree: 2);
-                        CheckCutCellQuadrature(ConcentricCircleOnWedge(resolution, cellType), levelSetDegree: 3);
+                        CheckCutCellQuadrature(ConcentricCircleOnWedge(resolution, cellType), 2, 3);
 
                         // in reference coordinates, the level set is of degree 6 on Square_16 and no polynomial on polar cells;
                         // degree >= 4 is required to represent it almost exactly
-                        CheckCutCellQuadrature(OffCenterCircleOnRing(resolution, cellType), levelSetDegree: 4);
-                        CheckCutCellQuadrature(OffCenterCircleOnRing(resolution, cellType), levelSetDegree: 5);
+                        CheckCutCellQuadrature(OffCenterCircleOnRing(resolution, cellType), 4, 5);
                     }
                 }
             });
@@ -51,7 +52,9 @@ namespace BoSSS.Application.CurvedElementTests {
 
         /// <summary>
         /// 3D version of <see cref="CutCellQuadratureOnCurvedGrids"/>, on tricubic (<see cref="CellType.Cube_64"/>) and on exact polar
-        /// (<see cref="CellType.Cube_Polar"/>) cells, for grid resolution 1 and 2
+        /// (<see cref="CellType.Cube_Polar"/>) cells, for grid resolution 1 and 2:
+        /// - concentric cylinder on the periodic cylinder wedge, level-set degree 2
+        /// - off-center sphere inside the periodic cylinder wedge, level-set degree 4
         /// </summary>
 #if !DEBUG
         [Test]
@@ -59,8 +62,13 @@ namespace BoSSS.Application.CurvedElementTests {
         public static void CutCellQuadratureOnCurvedGrids3D() {
             Assert.Multiple(delegate () {
                 foreach(CellType cellType in new[] { CellType.Cube_64, CellType.Cube_Polar }) {
-                    foreach(int resolution in new[] { 1, 2 })
-                        CheckCutCellQuadrature(ConcentricCylinderOnWedge3D(resolution, cellType), levelSetDegree: 2);
+                    foreach(int resolution in new[] { 1, 2 }) {
+                        CheckCutCellQuadrature(ConcentricCylinderOnWedge3D(resolution, cellType), 2);
+
+                        // as for the off-center circle in 2D: in reference coordinates, the level set is of degree 6 in the radial and
+                        // azimuthal direction on Cube_64 and no polynomial on polar cells
+                        CheckCutCellQuadrature(OffCenterSphereOnWedge3D(resolution, cellType), 4);
+                    }
                 }
             });
         }
@@ -102,15 +110,23 @@ namespace BoSSS.Application.CurvedElementTests {
         };
 
         /// <summary>
-        /// Computes all integrals of one test case with the cut-cell quadrature (Saye), prints them and checks them
+        /// Computes all integrals of one test case with the cut-cell quadrature (Saye), for each of the level-set degrees
+        /// on the same grid, prints them and checks them
         /// - against the exact values of <paramref name="c"/> (relative error, tolerance <see cref="CutCellCase.Tolerance"/>) and
         /// - phase A + phase B against the integral over the whole grid without the level set (<see cref="TolConsistency"/>).
         /// </summary>
         /// <param name="c">grid, level set and exact values</param>
-        /// <param name="levelSetDegree">DG degree of the level set</param>
-        static void CheckCutCellQuadrature(CutCellCase c, int levelSetDegree) {
+        /// <param name="levelSetDegrees">DG degrees of the level set</param>
+        static void CheckCutCellQuadrature(CutCellCase c, params int[] levelSetDegrees) {
+            foreach(int levelSetDegree in levelSetDegrees)
+                CheckCutCellQuadrature(c, c.Grid.GridData, levelSetDegree);
+        }
+
+        /// <summary>
+        /// <see cref="CheckCutCellQuadrature(CutCellCase, int[])"/> for one level-set degree
+        /// </summary>
+        static void CheckCutCellQuadrature(CutCellCase c, GridData gdat, int levelSetDegree) {
             // project level set on DG field and create level set tracker and compute regions
-            GridData gdat = c.Grid.GridData;
             LevelSetTracker lsTrk = CreateTracker(gdat, c.LevelSet, levelSetDegree);
             SpeciesId spA = lsTrk.GetSpeciesId("A");
             SpeciesId spB = lsTrk.GetSpeciesId("B");
@@ -227,10 +243,10 @@ namespace BoSSS.Application.CurvedElementTests {
             public double Tolerance = TolExact;
         }
 
-        // geometry of the grids of CurvedWedgeHelpers.CreateGrid and CurvedWedgeHelpers.CreateGrid3D; must match
-        const double r_i = 1.0, r_o = 2.0;                   // inner and outer radius
-        static readonly double Theta = 2.0 * Math.PI * 0.187; // angle of the wedge
-        const double Lz = 1.0;                               // height of the cylinder wedge (periodic in z)
+        // geometry of the grids of CurvedWedgeHelpers.CreateGrid and CurvedWedgeHelpers.CreateGrid3D
+        const double r_i = CurvedWedgeHelpers.InnerRadius, r_o = CurvedWedgeHelpers.OuterRadius; // inner and outer radius
+        const double Theta = CurvedWedgeHelpers.WedgeAngle;                                    // angle of the wedge
+        const double Lz = CurvedWedgeHelpers.Height;                                           // height of the cylinder wedge (periodic in z)
 
         /// <summary>
         /// radius of the concentric interface; not a grid node for resolution 1 and 2
@@ -238,26 +254,28 @@ namespace BoSSS.Application.CurvedElementTests {
         const double R = 1.4;
 
         /// <summary>
-        /// radial grid nodes, i.e. the radii of the arcs (cylinder faces in 3D) of the grid
+        /// Rotationally periodic wedge, 0 &lt;= φ &lt;= θ, with the concentric circle r = R as interface (phase A: r &lt; R)
         /// </summary>
-        static double[] RadialNodes(int resolution) {
-            return GenericBlas.Linspace(r_i, r_o, 4 * resolution + 1);
+        static CutCellCase ConcentricCircleOnWedge(int resolution, CellType cellType) {
+            CutCellCase c = ConcentricCircleOnWedgeExact(resolution);
+            c.Name = $"concentric circle on periodic wedge, {cellType}, resolution {resolution}";
+            c.Grid = CurvedWedgeHelpers.CreateGrid(resolution, cellType: cellType);
+            c.Tolerance = cellType.IsPolar() ? TolExactPolar : TolExact;
+            return c;
         }
 
         /// <summary>
-        /// Rotationally periodic wedge, 0 &lt;= φ &lt;= θ, with the concentric circle r = R as interface (phase A: r &lt; R);
+        /// Level set and exact values of <see cref="ConcentricCircleOnWedge"/>, without the grid;
         /// the exact values are integrals in polar coordinates, with x = r cos(φ) and dA = r dr dφ.
         /// </summary>
-        static CutCellCase ConcentricCircleOnWedge(int resolution, CellType cellType = CellType.Square_16) {
+        static CutCellCase ConcentricCircleOnWedgeExact(int resolution) {
             double cos2 = Theta / 2 + Math.Sin(2 * Theta) / 4; // integral of cos(φ)^2 over [0, θ]
 
             // the edges: 10*resolution radial lines (the periodic ones counted once) and the arcs at the radial grid nodes
-            int NoOfRadialLines = 10 * resolution;
-            double[] rNodes = RadialNodes(resolution);
+            int NoOfRadialLines = CurvedWedgeHelpers.WedgeCellsPerResolution * resolution;
+            double[] rNodes = CurvedWedgeHelpers.RadialNodes(resolution);
 
             return new CutCellCase() {
-                Name = $"concentric circle on periodic wedge, {cellType}, resolution {resolution}",
-                Grid = CurvedWedgeHelpers.CreateGrid(resolution, cellType: cellType),
                 LevelSet = (x, y, z) => x * x + y * y - R * R,
                 VolumeA = new[] {
                     0.5 * Theta * (R * R - r_i * r_i),                            // 1
@@ -272,8 +290,7 @@ namespace BoSSS.Application.CurvedElementTests {
                     R * R * Math.Sin(Theta),                                      // x
                     Math.Pow(R, 3) * cos2 },                                      // x^2
                 EdgesA = NoOfRadialLines * (R - r_i) + Theta * rNodes.Where(r => r < R).Sum(),
-                EdgesB = NoOfRadialLines * (r_o - R) + Theta * rNodes.Where(r => r > R).Sum(),
-                Tolerance = cellType.IsPolar() ? TolExactPolar : TolExact
+                EdgesB = NoOfRadialLines * (r_o - R) + Theta * rNodes.Where(r => r > R).Sum()
             };
         }
 
@@ -286,8 +303,8 @@ namespace BoSSS.Application.CurvedElementTests {
             double cx = 1.5 * Math.Cos(0.3), cy = 1.5 * Math.Sin(0.3); // not aligned with the grid lines for resolution 1 and 2
 
             // the edges: 54*resolution radial lines and the full circles at the radial grid nodes
-            int NoOfRadialLines = 54 * resolution; // must match CurvedWedgeHelpers.CreateGrid
-            double[] rNodes = RadialNodes(resolution);
+            int NoOfRadialLines = CurvedWedgeHelpers.RingCellsPerResolution * resolution;
+            double[] rNodes = CurvedWedgeHelpers.RadialNodes(resolution);
             double edgesTotal = NoOfRadialLines * (r_o - r_i) + rNodes.Sum(r => 2 * Math.PI * r);
             double edgesA = EdgeLengthInsideCircle(cx, cy, rho, NoOfRadialLines, rNodes);
 
@@ -347,8 +364,8 @@ namespace BoSSS.Application.CurvedElementTests {
         /// contain the cross sections z = const (4*resolution, the periodic ones counted once), each with the area of the 2D phase.
         /// </summary>
         static CutCellCase ConcentricCylinderOnWedge3D(int resolution, CellType cellType) {
-            CutCellCase c2D = ConcentricCircleOnWedge(resolution); // only for the exact values
-            int NoOfZFaces = 4 * resolution;
+            CutCellCase c2D = ConcentricCircleOnWedgeExact(resolution);
+            int NoOfZFaces = CurvedWedgeHelpers.AxialCellsPerResolution * resolution;
 
             return new CutCellCase() {
                 Name = $"concentric cylinder on periodic cylinder wedge, {cellType}, resolution {resolution}",
@@ -361,6 +378,103 @@ namespace BoSSS.Application.CurvedElementTests {
                 EdgesB = c2D.EdgesB * Lz + NoOfZFaces * c2D.VolumeB[0],
                 Tolerance = cellType.IsPolar() ? TolExactPolar : TolExact
             };
+        }
+
+        /// <summary>
+        /// Cylinder wedge (rotationally periodic, periodic in z), with an off-center sphere as interface, which lies entirely inside
+        /// the domain (phase A: inside the sphere). The center is chosen such that, for resolution 1 and 2, no face of the grid is closer
+        /// than 0.035 to being tangent to the sphere (i.e. no tiny cut pieces), and the sphere has a distance of more than 0.5 to the
+        /// periodic boundaries.
+        /// </summary>
+        static CutCellCase OffCenterSphereOnWedge3D(int resolution, CellType cellType) {
+            const double rho = 0.3;
+            const double rc = 1.5, phic = 0.645, cz = 0.5; // center in cylindrical coordinates
+            double cx = rc * Math.Cos(phic), cy = rc * Math.Sin(phic);
+
+            // ball and sphere: the integrals of (x - cx)^2 are 1/3 of those of |X - C|^2, i.e. 4π rho^5 / 15 resp. 4π rho^4 / 3
+            double vol = 4.0 / 3.0 * Math.PI * Math.Pow(rho, 3);
+            double area = 4.0 * Math.PI * rho * rho;
+            double[] VolumeA = new[] {
+                vol,                                                    // 1
+                vol * cx,                                               // x
+                vol * cx * cx + 4.0 * Math.PI * Math.Pow(rho, 5) / 15 }; // x^2
+
+            // integrals over the whole cylinder wedge, in cylindrical coordinates (x = r cos(φ), dV = r dr dφ dz)
+            double cos2 = Theta / 2 + Math.Sin(2 * Theta) / 4; // integral of cos(φ)^2 over [0, θ]
+            double crossSection = 0.5 * Theta * (r_o * r_o - r_i * r_i);
+            double[] total = new[] {
+                crossSection * Lz,                                                  // 1
+                (Math.Pow(r_o, 3) - Math.Pow(r_i, 3)) / 3 * Math.Sin(Theta) * Lz,    // x
+                (Math.Pow(r_o, 4) - Math.Pow(r_i, 4)) / 4 * cos2 * Lz };             // x^2
+
+            // the faces: the cylinder faces at the radial grid nodes, the radial planes and the planes z = const
+            // (for the last two, the periodic ones counted once)
+            int NoOfRadialFaces = CurvedWedgeHelpers.WedgeCellsPerResolution * resolution;
+            int NoOfZFaces = CurvedWedgeHelpers.AxialCellsPerResolution * resolution;
+            double[] rNodes = CurvedWedgeHelpers.RadialNodes(resolution);
+            double facesTotal = (Theta * rNodes.Sum() + NoOfRadialFaces * (r_o - r_i)) * Lz + NoOfZFaces * crossSection;
+            double facesA = FaceAreaInsideSphere(rc, phic, cz, rho, rNodes, NoOfRadialFaces, NoOfZFaces);
+
+            return new CutCellCase() {
+                Name = $"off-center sphere in periodic cylinder wedge, {cellType}, resolution {resolution}",
+                Grid = CurvedWedgeHelpers.CreateGrid3D(resolution, cellType),
+                LevelSet = (x, y, z) => (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz) - rho * rho,
+                VolumeA = VolumeA,
+                VolumeB = total.Select((t, i) => t - VolumeA[i]).ToArray(),
+                Interface = new[] {
+                    area,                                                   // 1
+                    area * cx,                                              // x
+                    area * cx * cx + 4.0 * Math.PI * Math.Pow(rho, 4) / 3 }, // x^2
+                EdgesA = facesA,
+                EdgesB = facesTotal - facesA
+            };
+        }
+
+        /// <summary>
+        /// Total area of the faces of the cylinder wedge inside the sphere with center (rc cos(phic), rc sin(phic), cz) and radius rho,
+        /// which lies entirely inside the domain:
+        /// - planes z = const and radial planes φ = const: the sphere cuts out a disk of radius sqrt(rho^2 - d^2), d the distance of the
+        ///   plane from the center;
+        /// - cylinder faces r = const: see <see cref="CylinderAreaInsideSphere"/>.
+        /// </summary>
+        static double FaceAreaInsideSphere(double rc, double phic, double cz, double rho, double[] rNodes, int NoOfRadialFaces, int NoOfZFaces) {
+            double Disk(double d) => Math.PI * Math.Max(0.0, rho * rho - d * d);
+
+            double area = 0;
+            for(int m = 0; m < NoOfZFaces; m++)
+                area += Disk(Lz * m / NoOfZFaces - cz);
+            for(int k = 0; k < NoOfRadialFaces; k++)
+                area += Disk(rc * Math.Sin(Theta * k / NoOfRadialFaces - phic)); // distance of the center from the plane through the axis
+            foreach(double a in rNodes)
+                area += CylinderAreaInsideSphere(a, rc, rho);
+            return area;
+        }
+
+        /// <summary>
+        /// Area of the cylinder r = <paramref name="a"/> inside a sphere of radius <paramref name="rho"/> whose center has the distance
+        /// <paramref name="c"/> from the axis: at the angle ψ (measured from the direction of the center), the cylinder lies inside the
+        /// sphere over a height of 2 sqrt(rho^2 - a^2 - c^2 + 2ac cos(ψ)), for |ψ| &lt; ψm with cos(ψm) = (a^2 + c^2 - rho^2) / (2ac).
+        /// With ψ = ψm cos(τ), τ in [0, π], the integrand becomes a smooth periodic function of τ, so that the trapezoidal rule converges
+        /// exponentially; the difference of the cosines is written as a product, to avoid cancellation.
+        /// </summary>
+        static double CylinderAreaInsideSphere(double a, double c, double rho) {
+            double cosPsiM = (a * a + c * c - rho * rho) / (2 * a * c);
+            if(cosPsiM >= 1)
+                return 0.0; // no intersection
+            if(cosPsiM <= -1)
+                throw new ArgumentException("the sphere encloses the cross section of the cylinder");
+            double psiM = Math.Acos(cosPsiM);
+
+            const int N = 200;
+            double sum = 0;
+            for(int j = 1; j < N; j++) { // the integrand vanishes at τ = 0 and τ = π
+                double tau = Math.PI * j / N;
+                // rho^2 - a^2 - c^2 + 2ac cos(ψ) = 2ac (cos(ψ) - cos(ψm)) = 4ac sin(ψm cos^2(τ/2)) sin(ψm sin^2(τ/2))
+                double cosHalf2 = Math.Pow(Math.Cos(tau / 2), 2), sinHalf2 = Math.Pow(Math.Sin(tau / 2), 2);
+                double height = 2 * Math.Sqrt(4 * a * c * Math.Sin(psiM * cosHalf2) * Math.Sin(psiM * sinHalf2));
+                sum += a * height * psiM * Math.Sin(tau); // a dψ = a ψm sin(τ) dτ
+            }
+            return sum * Math.PI / N;
         }
 
 
@@ -417,25 +531,11 @@ namespace BoSSS.Application.CurvedElementTests {
                 },
                 delegate (int i0, int Length, MultidimensionalArray ResultsOfIntegration) {
                     for(int i = 0; i < Length; i++) {
-                        if(CountEdge(gdat, i0 + i))
+                        if(CurvedWedgeHelpers.CountEdge(gdat, i0 + i))
                             acc += ResultsOfIntegration[i, 0];
                     }
                 }).Execute();
             return acc.MPISum();
-        }
-
-        /// <summary>
-        /// Same convention as in <see cref="CurvedWedgeHelpers.VelocityJumps"/>: an inter-process edge is counted only on one process.
-        /// </summary>
-        static bool CountEdge(GridData gdat, int iEdge) {
-            int[,] CellIndices = gdat.iGeomEdges.CellIndices;
-            int Jup = gdat.iGeomCells.NoOfLocalUpdatedCells;
-            int jCell1 = CellIndices[iEdge, 1];
-            if(jCell1 < Jup)
-                return true;
-            long Gidx0 = gdat.GetLogicalCellIndex(CellIndices[iEdge, 0]) + gdat.CellPartitioning.i0;
-            long Gidx1 = gdat.iParallel.GlobalIndicesExternalCells[gdat.GetLogicalCellIndex(jCell1) - Jup];
-            return Gidx0 < Gidx1;
         }
     }
 }

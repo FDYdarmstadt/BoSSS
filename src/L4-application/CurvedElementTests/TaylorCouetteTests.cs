@@ -1,3 +1,9 @@
+// What is tested: single-phase steady Taylor-Couette flow on curved cells (no interface, the level set is -1 everywhere), with XNSE
+// (Stokes, Navier-Stokes) and XNSFE (Navier-Stokes with heat equation), on the rotationally periodic wedge (2D: Square_16,
+// Square_Polar) and the cylinder wedge, also periodic in z (3D, Release only: Cube_64, Cube_Polar). Asserted against the exact
+// solution: velocity error below a limit per degree and at most 20 times the best approximation, pressure (ignoring the mean) and
+// temperature errors; velocity jumps across periodic edges at most 10 times the interior ones; and the linearization consistent
+// with the residual evaluation at u and at 2u.
 using System;
 using System.Linq;
 using System.Reflection;
@@ -15,6 +21,7 @@ using BoSSS.Solution.AdvancedSolvers;
 using BoSSS.Solution.Control;
 using BoSSS.Solution.LevelSetTools;
 using BoSSS.Solution.NSECommon;
+using BoSSS.Solution.Statistic;
 using BoSSS.Solution.XdgTimestepping;
 using BoSSS.Solution.XheatCommon;
 using MPI.Wrappers;
@@ -35,13 +42,8 @@ namespace BoSSS.Application.CurvedElementTests {
             BoSSS.Solution.Application.InitMPI();
         }
 
-        /// <summary>
-        /// false: rotationally periodic wedge; true: full ring
-        /// </summary>
-        internal const bool FullRing = false;
-
-        // must match the radial extent of the grid
-        const double r_i = 1.0, r_o = 2.0;
+        // radial extent of the grids of CurvedWedgeHelpers.CreateGrid and CreateGrid3D
+        const double r_i = CurvedWedgeHelpers.InnerRadius, r_o = CurvedWedgeHelpers.OuterRadius;
 
         const double Omega_i = 1.0 / r_i, Omega_o = 0.0;
 
@@ -77,7 +79,7 @@ namespace BoSSS.Application.CurvedElementTests {
 
             var (innerWallTag, outerWallTag) = WallTags(heat);
             C.GridFunc = delegate () {
-                var grd = D == 3 ? CurvedWedgeHelpers.CreateGrid3D(resolution, cellType) : CurvedWedgeHelpers.CreateGrid(resolution, FullRing, cellType);
+                var grd = D == 3 ? CurvedWedgeHelpers.CreateGrid3D(resolution, cellType) : CurvedWedgeHelpers.CreateGrid(resolution, cellType: cellType);
                 grd.DefineEdgeTags(delegate (double[] X) {
                     double r = Math.Sqrt(X[0] * X[0] + X[1] * X[1]);
                     double tol = 1.0e-3 * (r_o - r_i);
@@ -147,34 +149,29 @@ namespace BoSSS.Application.CurvedElementTests {
         }
 
         /// <summary>
+        /// XDG field <paramref name="name"/> of the solver
+        /// </summary>
+        static XDGField GetField<T>(XNSE<T> solver, string name) where T : XNSE_Control, new() {
+            return (XDGField)solver.CurrentState.Fields.Single(f => f.Identification == name);
+        }
+
+        /// <summary>
         /// Converts the species-A part of an XDG field of the solver into a standard DG field.
         /// </summary>
         static SinglePhaseField SpeciesA<T>(XNSE<T> solver, string name) where T : XNSE_Control, new() {
-            var xf = (XDGField)solver.CurrentState.Fields.Single(f => f.Identification == name);
+            var xf = GetField(solver, name);
             var u = new SinglePhaseField(xf.Basis.NonX_Basis, name);
             u.AccLaidBack(1.0, xf.GetSpeciesShadowField("A"));
             return u;
         }
 
         /// <summary>
-        /// L2 error of <paramref name="p"/> against <paramref name="exact"/>, ignoring a constant offset
+        /// Error of the XDG field <paramref name="name"/> of the solver against <paramref name="exact"/> in species A, i.e. in the whole
+        /// domain (the level set is negative everywhere), see <see cref="DGField_Norms.ErrorAgainstExact"/>;
+        /// <see cref="NormType.L2noMean"/> ignores a constant offset (e.g. of the pressure).
         /// </summary>
-        /// <remarks>
-        /// <see cref="DGField.L2ErrorNoMean"/> is only correct for a domain of measure 1.
-        /// </remarks>
-        static double L2ErrorIgnoringMean(DGField p, ScalarFunction exact, int order) {
-            var gdat = p.GridDat;
-            var one = new SinglePhaseField(new Basis(gdat, 0));
-            one.AccConstant(1.0);
-
-            // the L2 projection preserves the integral, since constants are contained in the DG space
-            var pExact = new SinglePhaseField(p.Basis);
-            pExact.ProjectField(exact);
-            double meanDiff = (p.IntegralOver(null) - pExact.IntegralOver(null)) / one.IntegralOver(null);
-
-            var q = p.CloneAs();
-            q.AccConstant(-meanDiff);
-            return q.L2Error(exact, order);
+        static double ErrorSpeciesA<T>(XNSE<T> solver, string name, ScalarFunction exact, NormType norm, int order) where T : XNSE_Control, new() {
+            return GetField(solver, name).ErrorAgainstExact(spc => exact, norm, order, species: new[] { "A" });
         }
 
         /// <summary>
@@ -301,7 +298,6 @@ namespace BoSSS.Application.CurvedElementTests {
                 CheckTaylorCouette(solver, tag, degree, true);
 
                 // temperature: pure conduction in radial direction, since the velocity is azimuthal (u * grad(T) = 0)
-                var T = SpeciesA(solver, VariableNames.Temperature);
                 ScalarFunction TExact = delegate (MultidimensionalArray X, MultidimensionalArray TOut) {
                     int K = X.GetLength(0);
                     for(int k = 0; k < K; k++) {
@@ -309,8 +305,10 @@ namespace BoSSS.Application.CurvedElementTests {
                         TOut[k] = T_o + (T_i - T_o) * Math.Log(r / r_o) / Math.Log(r_i / r_o);
                     }
                 };
-                double TErr = T.L2Error(TExact, 2 * degree + 4);
-                var TProj = new SinglePhaseField(T.Basis);
+                double TErr = ErrorSpeciesA(solver, VariableNames.Temperature, TExact, NormType.L2, 2 * degree + 4);
+
+                // best approximation in the same DG space
+                var TProj = new SinglePhaseField(GetField(solver, VariableNames.Temperature).Basis.NonX_Basis);
                 TProj.ProjectField(TExact);
                 double TProjErr = TProj.L2Error(TExact, 2 * degree + 4);
                 Console.WriteLine($"{tag}, Temperature: L2 error solution = {TErr:0.####e-00}, L2 error projection = {TProjErr:0.####e-00}, ratio = {TErr / TProjErr:0.##}");
@@ -374,7 +372,7 @@ namespace BoSSS.Application.CurvedElementTests {
             for(int d = 0; d < D; d++) {
                 u[d] = SpeciesA(solver, VariableNames.Velocity_d(d));
                 var exact = CurvedWedgeHelpers.TaylorCouetteVelocity(d, r_i, r_o, Omega_i, Omega_o);
-                velErr[d] = u[d].L2Error(exact, 2 * degree + 4);
+                velErr[d] = ErrorSpeciesA(solver, VariableNames.Velocity_d(d), exact, NormType.L2, 2 * degree + 4);
 
                 // best approximation in the same DG space
                 var uProj = new SinglePhaseField(u[d].Basis);
@@ -385,17 +383,15 @@ namespace BoSSS.Application.CurvedElementTests {
             }
 
             // pressure: only defined up to a constant (walls everywhere), i.e. the mean is ignored
-            var p = SpeciesA(solver, VariableNames.Pressure);
             var pExact = CurvedWedgeHelpers.TaylorCouettePressure(convection ? rho : 0.0, r_i, r_o, Omega_i, Omega_o);
-            double presErr = L2ErrorIgnoringMean(p, pExact, 2 * degree + 4);
+            double presErr = ErrorSpeciesA(solver, VariableNames.Pressure, pExact, NormType.L2noMean, 2 * degree + 4);
             Console.WriteLine($"{tag}, Pressure: L2 error (ignoring the mean) = {presErr:0.####e-00}");
 
-            // continuity of the solution across the periodic boundary (if there is one)
+            // continuity of the solution across the periodic boundary of the wedge
             var j = CurvedWedgeHelpers.VelocityJumps(u, 2 * degree + 2);
-            bool hasPeriodicEdges = j.LengthPeriodic > 0;
-            double rmsPeriodic = hasPeriodicEdges ? j.Periodic / Math.Sqrt(j.LengthPeriodic) : double.NaN;
+            double rmsPeriodic = j.Periodic / Math.Sqrt(j.LengthPeriodic);
             double rmsInterior = j.Interior / Math.Sqrt(j.LengthInterior);
-            Console.WriteLine($"{tag}: RMS velocity jump per edge length: periodic (rotated) = {(hasPeriodicEdges ? rmsPeriodic.ToString("0.####e-00") : "none")}, interior = {rmsInterior:0.####e-00}");
+            Console.WriteLine($"{tag}: RMS velocity jump per edge length: periodic (rotated) = {rmsPeriodic:0.####e-00}, interior = {rmsInterior:0.####e-00}");
 
             double velThreshold = degree switch { 1 => 1.0e-1, 2 => 1.0e-2, 3 => 1.0e-4, _ => throw new NotSupportedException() };
             for(int d = 0; d < D; d++) {
@@ -411,8 +407,8 @@ namespace BoSSS.Application.CurvedElementTests {
 
             // linearization at the solution: NonlinearSolver's warning threshold
             Assert.Less(mismatchAtU, 1.0, "linearization M(u0)*u0 + b(u0) is inconsistent with the evaluation f(u0) at the solution.");
-            if(hasPeriodicEdges)
-                Assert.LessOrEqual(rmsPeriodic, 10 * rmsInterior, "velocity jump across periodic edges is too large compared to interior edges.");
+            Assert.Greater(j.LengthPeriodic, 0.0, "no periodic edges found.");
+            Assert.LessOrEqual(rmsPeriodic, 10 * rmsInterior, "velocity jump across periodic edges is too large compared to interior edges.");
 
             // linearization at 2*u, relative to |f|
             Assert.Less(mismatchAt2u, 1.0e-13, "linearization M(u0)*u0 + b(u0) is inconsistent with the evaluation f(u0) at 2*u.");
