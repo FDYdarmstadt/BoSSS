@@ -507,15 +507,12 @@ namespace BoSSS.Foundation.XDG.Quadrature.HMF {
                 return u;
             }
 
-            var T = gdat.ChefBasis.OrthonormalizationTrafo.GetValue_Cell(cell, 1, levelSetField.Basis.Degree);
-            double[] uRef = new double[noOfPolynomials];
-            for (int m = 0; m < noOfPolynomials; m++) {
-                double acc = 0.0;
-                for (int n = 0; n < noOfPolynomials; n++) {
-                    acc += T[0, m, n] * u[n];
-                }
-                uRef[m] = acc;
-            }
+            // the cache may hold the trafo of a higher degree: the leading block belongs to the level-set basis (hierarchical basis)
+            int N = noOfPolynomials;
+            var T = gdat.ChefBasis.OrthonormalizationTrafo.GetValue_Cell(cell, 1, levelSetField.Basis.Degree)
+                .ExtractSubArrayShallow(new int[] { 0, 0, 0 }, new int[] { -1, N - 1, N - 1 });
+            double[] uRef = new double[N];
+            MultidimensionalArray.CreateWrapper(uRef, N).Multiply(1.0, T, MultidimensionalArray.CreateWrapper(u, N), 0.0, "m", "mn", "n");
             return uRef;
         }
 

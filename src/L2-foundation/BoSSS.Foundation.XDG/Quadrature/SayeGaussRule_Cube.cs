@@ -21,8 +21,6 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
 
         IRootFindingAlgorithm rootFinder;
 
-        IGridData grid;
-
         int iKref;
 
         public enum QuadratureMode { Surface, PositiveVolume, NegativeVolume, Combo };
@@ -37,7 +35,6 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             this.lsData = _lsData;
             this.rootFinder = RootFinder;
             mode = Mode;
-            grid = lsData.GridDat;
             iKref = lsData.GridDat.iGeomCells.RefElements.IndexOf(this.RefElement, (A, B) => object.ReferenceEquals(A, B));
         }
 
@@ -308,18 +305,14 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             return OldSquare.DeriveNew();
         }
 
+        /// <summary>
+        /// Gradient of the level set w.r.t. reference coordinates, at a single node.
+        /// </summary>
         protected MultidimensionalArray ReferenceGradient(NodeSet Node, int Cell)
         {
-            MultidimensionalArray gradient = lsData.GetLevelSetGradients(Node, Cell, 1);
+            MultidimensionalArray gradient = lsData.GetLevelSetReferenceGradients(Node, Cell, 1);
+            // copy, since the returned array may be owned by the cache and callers modify the result
             gradient = gradient.ExtractSubArrayShallow(new int[] { 0, 0, -1 }).CloneAs();
-
-            MultidimensionalArray jacobian = grid.Jacobian.GetValue_Cell(Node, Cell, 1);
-            jacobian = jacobian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
-            jacobian.TransposeInPlace();
-
-            double[] tmp_grad = gradient.Storage;
-            jacobian.MatVecMulInplace(1, tmp_grad, false);
-            
             return gradient;
         }
 

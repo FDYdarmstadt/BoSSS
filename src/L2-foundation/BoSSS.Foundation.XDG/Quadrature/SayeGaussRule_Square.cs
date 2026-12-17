@@ -246,18 +246,14 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
 
         #region Evaluate Saye Integrand
 
+        /// <summary>
+        /// Gradient of the level set w.r.t. reference coordinates, at a single node.
+        /// </summary>
         private MultidimensionalArray ReferenceGradient(NodeSet Node, int Cell)
         {
             MultidimensionalArray gradient = lsData.GetLevelSetReferenceGradients(Node, Cell, 1);
+            // copy, since the returned array may be owned by the cache and callers modify the result
             gradient = gradient.ExtractSubArrayShallow(new int[] { 0, 0, -1 }).CloneAs();
-
-            //MultidimensionalArray jacobian = grid.Jacobian.GetValue_Cell(Node, Cell, 1);
-            //jacobian = jacobian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
-            //jacobian.TransposeInPlace();
-
-            //double[] tmp_grad = gradient.Storage;
-            //jacobian.MatVecMulInplace(1, tmp_grad, false);
-
             return gradient;
         }
 
