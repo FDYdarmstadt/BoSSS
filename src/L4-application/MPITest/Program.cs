@@ -71,6 +71,61 @@ namespace MPITest {
             Assert.IsTrue(result == expectedResult);
         }
 
+        /// <summary>
+        /// MPIGatherO with a root different from 0 
+        /// and on a communicator different from the world communicator
+        /// (meaningful for at least 3 MPI processes).
+        /// </summary>
+        [Test]
+        public static void MPIGatherO_RootAndComm() {
+            csMPI.Raw.Comm_Rank(csMPI.Raw._COMM.WORLD, out int rank);
+            csMPI.Raw.Comm_Size(csMPI.Raw._COMM.WORLD, out int size);
+
+            // object of rank-dependent size, so that the sizes differ between ranks
+            Func<int, string> MakeObj = r => new string((char)('a' + r), 3 + 2 * r);
+
+            // (1) world communicator, root != 0
+            {
+                int root = size - 1;
+                string[] res = MakeObj(rank).MPIGatherO(root, csMPI.Raw._COMM.WORLD);
+                if(rank == root) {
+                    Assert.IsNotNull(res);
+                    Assert.AreEqual(size, res.Length);
+                    for(int r = 0; r < size; r++)
+                        Assert.AreEqual(MakeObj(r), res[r], "world comm, rank " + r);
+                } else {
+                    Assert.IsNull(res);
+                }
+            }
+
+            // (2) sub-communicator which excludes world rank 0; root != 0 within the sub-communicator
+            {
+                int color = (rank == 0) ? 1 : 0;
+                csMPI.Raw.CommSplit(csMPI.Raw._COMM.WORLD, color, rank, out MPI_Comm subComm);
+
+                csMPI.Raw.Comm_Rank(subComm, out int subRank);
+                csMPI.Raw.Comm_Size(subComm, out int subSize);
+                Assert.AreEqual(color == 0 ? size - 1 : 1, subSize);
+
+                int root = subSize - 1;
+                string[] res = MakeObj(rank).MPIGatherO(root, subComm);
+                if(color == 0 && subRank == root) {
+                    Assert.IsNotNull(res);
+                    Assert.AreEqual(subSize, res.Length);
+                    for(int r = 0; r < subSize; r++)
+                        Assert.AreEqual(MakeObj(r + 1), res[r], "sub comm, sub rank " + r); // sub rank r is world rank r+1
+                } else if(color == 1) {
+                    // world rank 0 is alone in its communicator
+                    Assert.AreEqual(1, res.Length);
+                    Assert.AreEqual(MakeObj(rank), res[0]);
+                } else {
+                    Assert.IsNull(res);
+                }
+
+                csMPI.Raw.Barrier(csMPI.Raw._COMM.WORLD);
+            }
+        }
+
         public static void TestLapack() {
 
 

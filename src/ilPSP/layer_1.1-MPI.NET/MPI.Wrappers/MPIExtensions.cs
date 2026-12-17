@@ -382,7 +382,7 @@ namespace MPI.Wrappers {
             // -----------------------------------------------------
             // 2nd phase: gather data 
             // -----------------------------------------------------
-            byte[] rcvBuffer = buffer.MPIGatherv(Sizes);
+            byte[] rcvBuffer = buffer.MPIGatherv(Sizes, root, comm);
 
             // -----------------------------------------------------
             // 3rd phase: de-serialize
