@@ -6640,9 +6640,10 @@ namespace BoSSS.Foundation.Grid.RefElements {
                         return;
                     }
                 case CellType.Square_Polar: {
-                        // the interpolation nodes are the 4 vertices, as for Square_4;
-                        // the bilinear polynomials are only a stand-in: the mapping itself is evaluated by PolarCellMapping (see GridData)
-                        base.SelectNodalPolynomials(2, out InterpolationNodes, out InterpolationPolynomials, out NodeType, out EntityIndex);
+                        // the cell is stored by its 4 vertices, the same nodes as for Square_4;
+                        // no interpolation polynomials: the mapping is evaluated by PolarCellMapping
+                        base.GetNodeSet(2, out InterpolationNodes, out NodeType, out EntityIndex);
+                        InterpolationPolynomials = null;
                         return;
                     }
                 case CellType.Square_8: {

@@ -383,9 +383,10 @@ namespace BoSSS.Foundation.Grid.RefElements {
                         return;
                     }
                 case CellType.Cube_Polar: {
-                        // the interpolation nodes are the 8 vertices, as for Cube_8;
-                        // the trilinear polynomials are only a stand-in: the mapping itself is evaluated by PolarCellMapping (see GridData)
-                        base.SelectNodalPolynomials(2, out InterpolationNodes, out InterpolationPolynomials, out NodeType, out EntityIndex);
+                        // the cell is stored by its 8 vertices, the same nodes as for Cube_8;
+                        // no interpolation polynomials: the mapping is evaluated by PolarCellMapping
+                        base.GetNodeSet(2, out InterpolationNodes, out NodeType, out EntityIndex);
+                        InterpolationPolynomials = null;
                         return;
                     }
                 case CellType.Cube_20: {

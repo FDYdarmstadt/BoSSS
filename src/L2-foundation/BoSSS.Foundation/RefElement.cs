@@ -1871,7 +1871,7 @@ namespace BoSSS.Foundation.Grid.RefElements {
                     Debug.Assert(m_EntityIndices.ContainsKey(type));
                     Debug.Assert(m_InterpolationNodes.ContainsKey(type));
                     Debug.Assert(m_InterpolationPolynomials.ContainsKey(type));
-                    Debug.Assert(ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found");
+                    Debug.Assert(type.IsPolar() || ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found");
                 } else {
                     NodeSet InterpolationNodes;
                     PolynomialList InterpolationPolynomials;
@@ -1888,8 +1888,8 @@ namespace BoSSS.Foundation.Grid.RefElements {
                     m_EntityIndices.Add(type, EntityIndex);
                     m_InterpolationNodes.Add(type, InterpolationNodes);
                     m_InterpolationPolynomials.Add(type, InterpolationPolynomials);
-                    Debug.Assert(ContainsZero(InterpolationPolynomials), "interpolation poly not found, 3");
-                    Debug.Assert(ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found, 2");
+                    Debug.Assert(type.IsPolar() || ContainsZero(InterpolationPolynomials), "interpolation poly not found, 3");
+                    Debug.Assert(type.IsPolar() || ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found, 2");
                 }
             }
         }
@@ -1925,7 +1925,13 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// Returns the interpolation polynomials for this reference
         /// element/the specific <paramref name="type"/>.
         /// </summary>
+        /// <exception cref="NotSupportedException">
+        /// for polar cells (<see cref="CellTypeExtensions.IsPolar"/>), which have no polynomial mapping;
+        /// their mapping is evaluated by <see cref="BoSSS.Foundation.Grid.Classic.PolarCellMapping"/>.
+        /// </exception>
         public PolynomialList GetInterpolationPolynomials(CellType type) {
+            if (type.IsPolar())
+                throw new NotSupportedException($"{type} cells have no interpolation polynomials; their mapping is evaluated by PolarCellMapping.");
             InitMinorType(type);
             return m_InterpolationPolynomials[type];
         }
@@ -1939,6 +1945,7 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// of the interpolation polynomials for this reference
         /// element/the specific <paramref name="type"/>.
         /// </summary>
+        /// <exception cref="NotSupportedException">for polar cells, see <see cref="GetInterpolationPolynomials"/></exception>
         public PolynomialList[] GetInterpolationPolynomials1stDeriv(CellType type) {
            
             InitMinorType(type);
@@ -1975,8 +1982,14 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// <summary>
         /// returns the polynomial degree of the local-to-global -- mapping;
         /// </summary>
+        /// <remarks>
+        /// Polar cells (<see cref="CellTypeExtensions.IsPolar"/>) have no polynomial mapping; for them, 1 is returned,
+        /// which suffices to integrate their face metrics (at most linear) exactly.
+        /// </remarks>
         public int GetInterpolationDegree(CellType type) {
-            InitMinorType(type);
+            InitMinorType(type); // also checks that this reference element supports the type
+            if (type.IsPolar())
+                return 1;
             lock (m_InterpolationDegree) {
                 int maxP;
                 if (!m_InterpolationDegree.TryGetValue(type, out maxP)) {
