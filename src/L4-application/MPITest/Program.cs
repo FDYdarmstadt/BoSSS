@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 using System;
+using System.Collections;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -124,6 +125,62 @@ namespace MPITest {
 
                 csMPI.Raw.Barrier(csMPI.Raw._COMM.WORLD);
             }
+        }
+
+        /// <summary>
+        /// MPIAllGather (double, bool[]) and MPIOr/MPIAnd (BitArray) on a sub-communicator
+        /// which excludes world rank 0; the empty BitArray must not fail.
+        /// </summary>
+        [Test]
+        public static void MPICollectives_SubComm() {
+            csMPI.Raw.Comm_Rank(csMPI.Raw._COMM.WORLD, out int rank);
+            csMPI.Raw.Comm_Size(csMPI.Raw._COMM.WORLD, out int size);
+
+            int color = (rank == 0) ? 1 : 0;
+            csMPI.Raw.CommSplit(csMPI.Raw._COMM.WORLD, color, rank, out MPI_Comm subComm);
+            csMPI.Raw.Comm_Rank(subComm, out int subRank);
+            csMPI.Raw.Comm_Size(subComm, out int subSize);
+            int n = (color == 0) ? size - 1 : 1;
+            Assert.AreEqual(n, subSize);
+
+            // sub rank r corresponds to world rank r + color-offset
+            int WorldOf(int r) => (color == 0) ? r + 1 : 0;
+
+            // (1) MPIAllGather of a double: must use subComm, not WORLD
+            double[] dAll = ((double)rank).MPIAllGather(subComm);
+            Assert.AreEqual(subSize, dAll.Length, "double allgather length");
+            for(int r = 0; r < subSize; r++)
+                Assert.AreEqual((double)WorldOf(r), dAll[r], "double allgather, sub rank " + r);
+
+            // (2) MPIAllGather of bool[] (length 2 per rank)
+            bool[] bIn = new bool[] { rank % 2 == 0, true };
+            bool[] bAll = bIn.MPIAllGather(subComm);
+            Assert.AreEqual(2 * subSize, bAll.Length, "bool allgather length");
+            for(int r = 0; r < subSize; r++) {
+                int wr = WorldOf(r);
+                Assert.AreEqual(wr % 2 == 0, bAll[2 * r], "bool allgather, sub rank " + r);
+                Assert.AreEqual(true, bAll[2 * r + 1], "bool allgather, sub rank " + r);
+            }
+
+            // (3) MPIOr on a BitArray: each sub rank sets its own bit
+            var bOr = new BitArray(40);
+            bOr[subRank] = true;
+            bOr.MPIOr(subComm);
+            for(int k = 0; k < 40; k++)
+                Assert.AreEqual(k < subSize, bOr[k], "MPIOr bit " + k);
+
+            // (4) MPIAnd on a BitArray: each sub rank clears its own bit
+            var bAnd = new BitArray(40, true);
+            bAnd[subRank] = false;
+            bAnd.MPIAnd(subComm);
+            for(int k = 0; k < 40; k++)
+                Assert.AreEqual(!(k < subSize), bAnd[k], "MPIAnd bit " + k);
+
+            // (5) empty BitArray: must not throw
+            new BitArray(0).MPIOr(subComm);
+            new BitArray(0).MPIAnd(subComm);
+
+            csMPI.Raw.Barrier(csMPI.Raw._COMM.WORLD);
         }
 
         public static void TestLapack() {

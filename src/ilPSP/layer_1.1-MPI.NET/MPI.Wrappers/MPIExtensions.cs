@@ -661,7 +661,7 @@ namespace MPI.Wrappers {
         /// </summary>
         static public void MPIOr(this BitArray b, MPI_Comm comm) {
             int L = b.Length;
-            int Lx = L / 32 + 1;
+            int Lx = (L + 31) / 32; // no spare word; 0 for an empty BitArray
             int[] s_buf = new int[Lx];
             int[] r_buf = new int[Lx];
 
@@ -720,7 +720,7 @@ namespace MPI.Wrappers {
         /// </summary>
         static public void MPIAnd(this BitArray b, MPI_Comm comm) {
             int L = b.Length;
-            int Lx = L / 32 + 1;
+            int Lx = (L + 31) / 32; // no spare word; 0 for an empty BitArray
             int[] s_buf = new int[Lx];
             int[] r_buf = new int[Lx];
 
@@ -1482,11 +1482,11 @@ namespace MPI.Wrappers {
                     
                     csMPI.Raw.Allgather(
                         (IntPtr)sendbuf,
-                        1,
-                        csMPI.Raw._DATATYPE.INT,
+                        L,
+                        csMPI.Raw._DATATYPE.BYTE, // bool is one byte in .NET
                         (IntPtr)recvbuf,
-                        1,
-                        csMPI.Raw._DATATYPE.INT,
+                        L,
+                        csMPI.Raw._DATATYPE.BYTE,
                         comm);
                 }
             }
@@ -1573,7 +1573,7 @@ namespace MPI.Wrappers {
         /// Gathers single numbers form each MPI rank in an array
         /// </summary>
         static public double[] MPIAllGather(this double d, MPI_Comm comm) {
-            csMPI.Raw.Comm_Size(csMPI.Raw._COMM.WORLD, out int size);
+            csMPI.Raw.Comm_Size(comm, out int size);
 
             double[] result = new double[size];
             unsafe {
