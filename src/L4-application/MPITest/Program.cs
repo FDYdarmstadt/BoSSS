@@ -73,6 +73,87 @@ namespace MPITest {
         }
 
         /// <summary>
+        /// Payload for <see cref="MPIGatherO_AllGatherO_MessagePack"/>
+        /// </summary>
+        public class GatherPayload {
+            public int Rank;
+            public string Name;
+            public double[] Values;
+            public long[,] Matrix;
+            public System.Collections.Generic.List<string> Tags;
+        }
+
+        /// <summary>
+        /// MPIGatherO and MPIAllGatherO with non-trivial payloads (MessagePack serialization),
+        /// including a sub-communicator.
+        /// </summary>
+        [Test]
+        public static void MPIGatherO_AllGatherO_MessagePack() {
+            csMPI.Raw.Comm_Rank(csMPI.Raw._COMM.WORLD, out int rank);
+            csMPI.Raw.Comm_Size(csMPI.Raw._COMM.WORLD, out int size);
+
+            Func<int, GatherPayload> Make = r => new GatherPayload() {
+                Rank = r,
+                Name = "rank_\u00e4\u00f6_" + r,
+                Values = Enumerable.Range(0, 5 + 3 * r).Select(i => Math.Sqrt(i + r) * (i % 2 == 0 ? 1 : -1)).ToArray(),
+                Matrix = new long[2, 3] { { r, long.MaxValue, long.MinValue }, { 1, 2, 3 } },
+                Tags = Enumerable.Range(0, r + 1).Select(i => "t" + i).ToList()
+            };
+            Action<GatherPayload, int, string> Check = (p, r, msg) => {
+                var e = Make(r);
+                Assert.IsNotNull(p, msg);
+                Assert.AreEqual(e.Rank, p.Rank, msg);
+                Assert.AreEqual(e.Name, p.Name, msg);
+                CollectionAssert.AreEqual(e.Values, p.Values, msg);
+                Assert.AreEqual(e.Matrix, p.Matrix, msg);
+                CollectionAssert.AreEqual(e.Tags, p.Tags, msg);
+            };
+
+            // gather, root != 0
+            {
+                int root = size - 1;
+                var res = Make(rank).MPIGatherO(root);
+                if(rank == root) {
+                    Assert.AreEqual(size, res.Length);
+                    for(int r = 0; r < size; r++)
+                        Check(res[r], r, "gather rank " + r);
+                } else {
+                    Assert.IsNull(res);
+                }
+            }
+
+            // allgather on world
+            {
+                var res = Make(rank).MPIAllGatherO();
+                Assert.AreEqual(size, res.Length);
+                for(int r = 0; r < size; r++)
+                    Check(res[r], r, "allgather rank " + r);
+            }
+
+            // allgather of simple types and of a null reference
+            {
+                var res = (rank * 10.5).MPIAllGatherO();
+                for(int r = 0; r < size; r++)
+                    Assert.AreEqual(r * 10.5, res[r]);
+                var resN = ((string)null).MPIAllGatherO();
+                Assert.IsTrue(resN.All(x => x == null));
+            }
+
+            // allgather on sub-communicator (excluding world rank 0)
+            {
+                int color = (rank == 0) ? 1 : 0;
+                csMPI.Raw.CommSplit(csMPI.Raw._COMM.WORLD, color, rank, out MPI_Comm subComm);
+                csMPI.Raw.Comm_Size(subComm, out int subSize);
+                var res = Make(rank).MPIAllGatherO(subComm);
+                Assert.AreEqual(subSize, res.Length);
+                int off = (color == 0) ? 1 : 0;
+                for(int r = 0; r < subSize; r++)
+                    Check(res[r], r + off, "sub allgather rank " + r);
+                csMPI.Raw.Barrier(csMPI.Raw._COMM.WORLD);
+            }
+        }
+
+        /// <summary>
         /// MPIGatherO with a root different from 0 
         /// and on a communicator different from the world communicator
         /// (meaningful for at least 3 MPI processes).
