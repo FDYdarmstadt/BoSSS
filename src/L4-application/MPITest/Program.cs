@@ -154,6 +154,48 @@ namespace MPITest {
         }
 
         /// <summary>
+        /// MPIBroadcast of non-trivial payloads (MessagePack serialization),
+        /// with root != 0 and on a sub-communicator.
+        /// </summary>
+        [Test]
+        public static void MPIBroadcast_MessagePack() {
+            csMPI.Raw.Comm_Rank(csMPI.Raw._COMM.WORLD, out int rank);
+            csMPI.Raw.Comm_Size(csMPI.Raw._COMM.WORLD, out int size);
+
+            Func<int, GatherPayload> Make = r => new GatherPayload() {
+                Rank = r,
+                Name = "bc_\u00e4\u00f6_" + r,
+                Values = Enumerable.Range(0, 7 + r).Select(i => Math.Sqrt(i + r) * (i % 2 == 0 ? 1 : -1)).ToArray(),
+                Matrix = new long[2, 3] { { r, long.MaxValue, long.MinValue }, { 1, 2, 3 } },
+                Tags = Enumerable.Range(0, r + 1).Select(i => "t" + i).ToList()
+            };
+            Action<GatherPayload, int> Check = (p, r) => {
+                var e = Make(r);
+                Assert.IsNotNull(p);
+                Assert.AreEqual(e.Rank, p.Rank);
+                Assert.AreEqual(e.Name, p.Name);
+                CollectionAssert.AreEqual(e.Values, p.Values);
+                Assert.AreEqual(e.Matrix, p.Matrix);
+                CollectionAssert.AreEqual(e.Tags, p.Tags);
+            };
+
+            int root = size - 1;
+            Check((rank == root ? Make(root) : null).MPIBroadcast(root), root);
+            Assert.AreEqual(3.5, (rank == root ? 3.5 : 0.0).MPIBroadcast(root));
+            Assert.AreEqual("x\u00e4", (rank == root ? "x\u00e4" : null).MPIBroadcast(root));
+
+            // sub-communicator excluding world rank 0
+            int color = (rank == 0) ? 1 : 0;
+            csMPI.Raw.CommSplit(csMPI.Raw._COMM.WORLD, color, rank, out MPI_Comm subComm);
+            csMPI.Raw.Comm_Size(subComm, out int subSize);
+            int subRoot = subSize - 1;
+            csMPI.Raw.Comm_Rank(subComm, out int subRank);
+            int rootWorld = (color == 0) ? subRoot + 1 : 0;
+            Check((subRank == subRoot ? Make(rank) : null).MPIBroadcast(subRoot, subComm), rootWorld);
+            csMPI.Raw.Barrier(csMPI.Raw._COMM.WORLD);
+        }
+
+        /// <summary>
         /// MPIGatherO with a root different from 0 
         /// and on a communicator different from the world communicator
         /// (meaningful for at least 3 MPI processes).

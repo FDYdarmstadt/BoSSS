@@ -16,8 +16,6 @@ limitations under the License.
 
 using MessagePack;
 using MessagePack.Resolvers;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Bson;
 using NUnit.Framework;
 using System;
 using System.Collections;
@@ -45,67 +43,20 @@ namespace MPI.Wrappers {
             return MPIBroadcast(o, root, csMPI.Raw._COMM.WORLD);
         }
 
-        [Serializable]
-        class JsonContainer<T> {
-            public T PayLoad;
-        }
-
-        static JsonSerializer jsonFormatter {
-            get {
-                return new JsonSerializer() {
-                    NullValueHandling = NullValueHandling.Include,
-                    TypeNameHandling = TypeNameHandling.All,
-                    ConstructorHandling = ConstructorHandling.AllowNonPublicDefaultConstructor,
-                    ReferenceLoopHandling = ReferenceLoopHandling.Serialize,
-                    //TypeNameAssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Full
-                    TypeNameAssemblyFormatHandling = TypeNameAssemblyFormatHandling.Full
-                };
-            }
-        }
-
-        static byte[] SerializeObject<T>(T o) {
-            int Size;
-            byte[] buffer;
-            using(var ms = new MemoryStream()) {
-                //_Formatter.Serialize(ms, o);
-                using(var w = new BsonDataWriter(ms)) {
-                    jsonFormatter.Serialize(w, new JsonContainer<T>() { PayLoad = o });
-                    Size = (int)ms.Position;
-                }
-                buffer = ms.GetBuffer();
-            }
-
-            if(Size <= 0)
-                throw new IOException("Error serializing object for MPI broadcast - size is 0");
-            Array.Resize(ref buffer, Size);
-            return buffer;
-        }
-
-        static T DeserializeObject<T>(byte[] buffer) {
-            using(var ms = new MemoryStream(buffer)) {
-                using(var w = new BsonDataReader(ms)) {
-                    var containerObj = (JsonContainer<T>)jsonFormatter.Deserialize(w, typeof(JsonContainer<T>));
-                    return containerObj.PayLoad;
-                }
-                
-            }
-        }
-
-
         static readonly MessagePackSerializerOptions MsgPackOptions =
             MessagePackSerializerOptions.Standard.WithResolver(TypelessContractlessStandardResolver.Instance);
 
         /// <summary>
-        /// MessagePack serialization (used by gather operations)
+        /// MessagePack serialization (used by broadcast and gather operations)
         /// </summary>
-        static byte[] SerializeObjectMsgPack<T>(T o) {
+        static byte[] SerializeObject<T>(T o) {
             byte[] buffer = MessagePackSerializer.Serialize<object>(o, MsgPackOptions);
             if(buffer.Length <= 0)
                 throw new IOException("Error serializing object for MPI communication - size is 0");
             return buffer;
         }
 
-        static T DeserializeObjectMsgPack<T>(byte[] buffer) {
+        static T DeserializeObject<T>(byte[] buffer) {
             return (T)MessagePackSerializer.Deserialize<object>(buffer, MsgPackOptions);
         }
 
@@ -389,7 +340,7 @@ namespace MPI.Wrappers {
             byte[] buffer = null;
             int Size;
             if(root != MyRank) {
-                buffer = SerializeObjectMsgPack<T>(o);
+                buffer = SerializeObject<T>(o);
                 Size = buffer.Length;
             } else {
                 buffer = new byte[0];
@@ -420,7 +371,7 @@ namespace MPI.Wrappers {
                     } else {
                         byte[] subBuffer = new byte[sz];
                         Array.Copy(rcvBuffer, i0, subBuffer, 0, sz);
-                        ret[r] = DeserializeObjectMsgPack<T>(subBuffer);
+                        ret[r] = DeserializeObject<T>(subBuffer);
                     }
                     i0 += sz;
                 }
@@ -466,7 +417,7 @@ namespace MPI.Wrappers {
             int Size;
 
             using(var ms = new MemoryStream()) {
-                buffer = SerializeObjectMsgPack<T>(o);
+                buffer = SerializeObject<T>(o);
                 Size = buffer.Length;
             }
 
@@ -488,7 +439,7 @@ namespace MPI.Wrappers {
 
                     byte[] subBuffer = new byte[sz];
                     Array.Copy(rcvBuffer, i0, subBuffer, 0, sz);
-                    ret[r] = DeserializeObjectMsgPack<T>(subBuffer);
+                    ret[r] = DeserializeObject<T>(subBuffer);
 
                     i0 += sz;
                 }
