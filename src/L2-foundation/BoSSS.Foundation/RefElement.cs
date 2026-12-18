@@ -1871,7 +1871,7 @@ namespace BoSSS.Foundation.Grid.RefElements {
                     Debug.Assert(m_EntityIndices.ContainsKey(type));
                     Debug.Assert(m_InterpolationNodes.ContainsKey(type));
                     Debug.Assert(m_InterpolationPolynomials.ContainsKey(type));
-                    Debug.Assert(ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found");
+                    Debug.Assert(type.IsPolar() || ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found");
                 } else {
                     NodeSet InterpolationNodes;
                     PolynomialList InterpolationPolynomials;
@@ -1888,8 +1888,8 @@ namespace BoSSS.Foundation.Grid.RefElements {
                     m_EntityIndices.Add(type, EntityIndex);
                     m_InterpolationNodes.Add(type, InterpolationNodes);
                     m_InterpolationPolynomials.Add(type, InterpolationPolynomials);
-                    Debug.Assert(ContainsZero(InterpolationPolynomials), "interpolation poly not found, 3");
-                    Debug.Assert(ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found, 2");
+                    Debug.Assert(type.IsPolar() || ContainsZero(InterpolationPolynomials), "interpolation poly not found, 3");
+                    Debug.Assert(type.IsPolar() || ContainsZero(m_InterpolationPolynomials[type]), "interpolation poly not found, 2");
                 }
             }
         }
@@ -1925,7 +1925,13 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// Returns the interpolation polynomials for this reference
         /// element/the specific <paramref name="type"/>.
         /// </summary>
+        /// <exception cref="NotSupportedException">
+        /// for polar cells (<see cref="CellTypeExtensions.IsPolar"/>), which have no polynomial mapping;
+        /// their mapping is evaluated by <see cref="BoSSS.Foundation.Grid.Classic.PolarCellMapping"/>.
+        /// </exception>
         public PolynomialList GetInterpolationPolynomials(CellType type) {
+            if (type.IsPolar())
+                throw new NotSupportedException($"{type} cells have no interpolation polynomials; their mapping is evaluated by PolarCellMapping.");
             InitMinorType(type);
             return m_InterpolationPolynomials[type];
         }
@@ -1939,6 +1945,7 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// of the interpolation polynomials for this reference
         /// element/the specific <paramref name="type"/>.
         /// </summary>
+        /// <exception cref="NotSupportedException">for polar cells, see <see cref="GetInterpolationPolynomials"/></exception>
         public PolynomialList[] GetInterpolationPolynomials1stDeriv(CellType type) {
            
             InitMinorType(type);
@@ -1975,14 +1982,53 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// <summary>
         /// returns the polynomial degree of the local-to-global -- mapping;
         /// </summary>
+        /// <remarks>
+        /// Polar cells (<see cref="CellTypeExtensions.IsPolar"/>) have no polynomial mapping; for them, 1 is returned,
+        /// which suffices to integrate their face metrics (at most linear) exactly.
+        /// </remarks>
         public int GetInterpolationDegree(CellType type) {
-            InitMinorType(type);
-            int maxP;
-            if (!m_InterpolationDegree.TryGetValue(type, out maxP)) {
-                var P = GetInterpolationPolynomials(type);
-                maxP = P.Max(p => p.AbsoluteDegree);
+            InitMinorType(type); // also checks that this reference element supports the type
+            if (type.IsPolar())
+                return 1;
+            lock (m_InterpolationDegree) {
+                int maxP;
+                if (!m_InterpolationDegree.TryGetValue(type, out maxP)) {
+                    var P = GetInterpolationPolynomials(type);
+                    maxP = P.Max(p => p.AbsoluteDegree);
+                    m_InterpolationDegree.Add(type, maxP);
+                }
+                return maxP;
+            }
+        }
+
+        /// <summary>
+        /// returns the maximum exponent of a single variable in the local-to-global -- mapping,
+        /// e.g. 3 for <see cref="CellType.Cube_64"/> (while <see cref="GetInterpolationDegree"/> returns 9);
+        /// </summary>
+        protected int GetInterpolationDegreePerDirection(CellType type) {
+            var P = GetInterpolationPolynomials(type);
+            int maxP = 0;
+            foreach (var p in P) {
+                for (int i = 0; i < p.Exponents.GetLength(0); i++)
+                    for (int d = 0; d < p.Exponents.GetLength(1); d++)
+                        maxP = Math.Max(maxP, p.Exponents[i, d]);
             }
             return maxP;
+        }
+
+        /// <summary>
+        /// quadrature order (in the sense of <see cref="GetQuadratureRule"/>) which is required
+        /// to integrate the Jacobian determinant of the local-to-global -- mapping exactly;
+        /// </summary>
+        /// <remarks>
+        /// The default is the total degree, D*(q-1), where q is the <see cref="GetInterpolationDegree"/>.
+        /// Tensor-product elements, whose quadrature rules are exact per direction, override this.
+        /// </remarks>
+        public virtual int GetJacobianDeterminantDegree(CellType type) {
+            int deg = GetInterpolationDegree(type);
+            if (deg > 1)
+                deg -= 1;
+            return deg * this.SpatialDimension;
         }
 
         private CellType[] m_SupportedCellTypes = null;

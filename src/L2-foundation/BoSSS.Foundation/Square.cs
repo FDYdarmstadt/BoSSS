@@ -6619,12 +6619,31 @@ namespace BoSSS.Foundation.Grid.RefElements {
         }
 
         /// <summary>
+        /// The quadrature rules of this element are tensor products of 1D rules, i.e. exact per direction;
+        /// per direction, the Jacobian determinant has degree D*q-1, where q is the maximum exponent of a single variable in the mapping.
+        /// For <see cref="CellType.Square_Polar"/>, the Jacobian determinant r(ξ)·Δr·Δφ/4 is linear in ξ and constant in η.
+        /// </summary>
+        public override int GetJacobianDeterminantDegree(CellType type) {
+            if (type == CellType.Square_Polar)
+                return 1;
+            int q = GetInterpolationDegreePerDirection(type);
+            return Math.Max(1, this.SpatialDimension * q - 1);
+        }
+
+        /// <summary>
         /// <see cref="RefElement.GetInterpolationNodes_NonLin"/>
         /// </summary>
         override protected void GetInterpolationNodes_NonLin(CellType Type, out NodeSet InterpolationNodes, out PolynomialList InterpolationPolynomials, out int[] NodeType, out int[] EntityIndex) {
             switch (Type) {
                 case CellType.Square_4: {
                         base.SelectNodalPolynomials(2, out InterpolationNodes, out InterpolationPolynomials, out NodeType, out EntityIndex);
+                        return;
+                    }
+                case CellType.Square_Polar: {
+                        // the cell is stored by its 4 vertices, the same nodes as for Square_4;
+                        // no interpolation polynomials: the mapping is evaluated by PolarCellMapping
+                        base.GetNodeSet(2, out InterpolationNodes, out NodeType, out EntityIndex);
+                        InterpolationPolynomials = null;
                         return;
                     }
                 case CellType.Square_8: {

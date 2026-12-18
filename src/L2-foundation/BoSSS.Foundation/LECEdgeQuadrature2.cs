@@ -1177,7 +1177,7 @@ namespace BoSSS.Foundation.Quadrature.Linear {
 
             /// <summary>
             /// Rotationally periodic edges: re-computes the cr=1 (OUT-cell equation) blocks of the linear and the affine part in OUT's frame (Step 1)
-            /// and rotates the IN/OUT cross blocks of vector-valued domain variables (Step 2).
+            /// and rotates the IN/OUT cross blocks of vector-valued domain variables and the gradient direction of all domain variables (Step 2).
             /// </summary>
             private void ApplyPeriodicRotation(int i0, int Length, List<int> periodicIdx, List<MultidimensionalArray> periodicMtx, List<MultidimensionalArray> periodicMtxInv,
                 bool LinearRequired, bool AffineRequired, EdgeFormParams efp, List<MyChunk> Edges, bool MustLock, int NoOfNodes, int D) {
@@ -1235,34 +1235,39 @@ namespace BoSSS.Foundation.Quadrature.Linear {
                 // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
                 // Step 2: rotate the cross blocks of vector-valued domain variables:
                 // (cr=0,cc=1) by M, (cr=1,cc=0) by M^-1; for GradUxV and GradUxGradV,
-                // also the GradU direction axis (see RotateGradientAxis)
+                // also the GradU direction axis, for all domain variables (see RotateGradientAxis)
                 // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
                 if (!LinearRequired)
                     return;
                 int[][] VectorTuples = m_owner.Operator.VectorFieldIndices.ToArray();
-                if (VectorTuples.Length <= 0)
-                    return;
+                // the cross blocks are only rotated for vector-valued domain variables, but the GradU direction axis
+                // must be rotated for all variables, i.e. also for operators with only scalar domain variables (e.g. Poisson, heat)
+                bool AnyVectorTuples = VectorTuples.Length > 0;
 
                 for (int k = 0; k < periodicIdx.Count; k++) {
                     int i = periodicIdx[k];
                     var M = periodicMtx[k];
                     var Minv = periodicMtxInv[k];
 
-                    RotateCrossBlock(m_UxVSumBuffer, m_Trf_UxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
-                    RotateCrossBlock(m_UxVSumBuffer, m_Trf_UxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
+                    if (AnyVectorTuples) {
+                        RotateCrossBlock(m_UxVSumBuffer, m_Trf_UxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
+                        RotateCrossBlock(m_UxVSumBuffer, m_Trf_UxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
 
-                    RotateCrossBlock(m_GradUxVSumBuffer, m_Trf_GradUxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
-                    RotateCrossBlock(m_GradUxVSumBuffer, m_Trf_GradUxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
+                        RotateCrossBlock(m_GradUxVSumBuffer, m_Trf_GradUxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
+                        RotateCrossBlock(m_GradUxVSumBuffer, m_Trf_GradUxVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
+                    }
                     // GradU direction axis (position 2)
                     RotateGradientAxis(m_GradUxVSumBuffer, GAMMA, m_owner.DELTA, 2, M, i, 0, 1);
                     RotateGradientAxis(m_GradUxVSumBuffer, GAMMA, m_owner.DELTA, 2, Minv, i, 1, 0);
 
-                    RotateCrossBlock(m_UxGradVSumBuffer, m_Trf_UxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
-                    RotateCrossBlock(m_UxGradVSumBuffer, m_Trf_UxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
-                    // no RotateGradientAxis: the extra axis is the GradV direction
+                    if (AnyVectorTuples) {
+                        RotateCrossBlock(m_UxGradVSumBuffer, m_Trf_UxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
+                        RotateCrossBlock(m_UxGradVSumBuffer, m_Trf_UxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
+                        // no RotateGradientAxis: the extra axis is the GradV direction
 
-                    RotateCrossBlock(m_GradUxGradVSumBuffer, m_Trf_GradUxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
-                    RotateCrossBlock(m_GradUxGradVSumBuffer, m_Trf_GradUxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
+                        RotateCrossBlock(m_GradUxGradVSumBuffer, m_Trf_GradUxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, M, i, 0, 1);
+                        RotateCrossBlock(m_GradUxGradVSumBuffer, m_Trf_GradUxGradVSumBuffer, VectorTuples, GAMMA, Length, NoOfNodes, Minv, i, 1, 0);
+                    }
                     // GradU direction axis (position 3; position 2 is GradV)
                     RotateGradientAxis(m_GradUxGradVSumBuffer, GAMMA, m_owner.DELTA, 3, M, i, 0, 1);
                     RotateGradientAxis(m_GradUxGradVSumBuffer, GAMMA, m_owner.DELTA, 3, Minv, i, 1, 0);

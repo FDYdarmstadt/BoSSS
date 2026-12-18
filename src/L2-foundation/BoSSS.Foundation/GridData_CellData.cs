@@ -259,31 +259,45 @@ namespace BoSSS.Foundation.Grid.Classic {
                             _CellCenters.SetAll(double.NaN, j, -1, -1);
 
                             m_ContainsNonlinearCells = true;
+                        }
 
-                            {
-                                // test that the Jacobian determinant is positive definite
+                    }
 
-                                int deg = Kref.GetInterpolationDegree(Cj.Type);
-                                if (deg > 1)
-                                    deg--;
-                                deg *= D;
+                    // test that the Jacobian determinant of nonlinear cells is positive definite;
+                    // the Jacobian is evaluated for blocks of cells, so that the basis derivatives are evaluated only once per block
+                    for (int j0 = 0; j0 < JE; ) {
+                        CellType ct = this.GetCell(j0).Type;
+                        if (ct.IsLinear()) {
+                            j0++;
+                            continue;
+                        }
 
-                                NodeSet TestNodes = Kref.GetQuadratureRule(2 * deg).Nodes;
-                                MultidimensionalArray tmpTrf = MultidimensionalArray.Create(1, TestNodes.NoOfNodes, D, D);
-                                m_owner.EvaluateJacobian(TestNodes, j, 1, tmpTrf);
+                        var Kref = this.GetRefElement(j0);
+                        int deg = Kref.GetJacobianDeterminantDegree(ct);
+                        NodeSet TestNodes = Kref.GetQuadratureRule(2 * deg).Nodes;
+                        int K = TestNodes.NoOfNodes;
 
-                                for (int n = 0; n < TestNodes.NoOfNodes; n++) {
-                                    double detJac = tmpTrf.ExtractSubArrayShallow(0, n, -1, -1).Determinant();
-                                    if (detJac <= 0) {
-                                        NegativeJacobianFlag++;
-                                        _JacobiDet[j] = detJac;
-                                        break;
-                                    }
+                        // block of consecutive cells of the same type, limited to roughly 32 MB for the Jacobian
+                        int MaxLen = Math.Max(1, (4 * 1024 * 1024) / (K * D * D));
+                        int Len = 1;
+                        while (j0 + Len < JE && Len < MaxLen && this.GetCell(j0 + Len).Type == ct)
+                            Len++;
+
+                        MultidimensionalArray tmpTrf = MultidimensionalArray.Create(Len, K, D, D);
+                        m_owner.EvaluateJacobian(TestNodes, j0, Len, tmpTrf);
+
+                        for (int i = 0; i < Len; i++) {
+                            for (int n = 0; n < K; n++) {
+                                double detJac = tmpTrf.ExtractSubArrayShallow(i, n, -1, -1).Determinant();
+                                if (detJac <= 0) {
+                                    NegativeJacobianFlag++;
+                                    _JacobiDet[j0 + i] = detJac;
+                                    break;
                                 }
-
                             }
                         }
-                        
+
+                        j0 += Len;
                     }
                     if (NegativeJacobianFlag > 0) {
                         for (int j = 0; j < JE; j++) {
@@ -466,13 +480,8 @@ namespace BoSSS.Foundation.Grid.Classic {
                     double vol = this.GetRefElement(j).Volume;
                     return vol * JacobiDet[j];
                 } else {
-                    double D = m_owner.SpatialDimension;
-                    double deg = this.GetInterpolationDegree(j);
-                    var Cj = this.GetCell(j);
-
-                    if (deg > 1)
-                        deg -= 1;
-                    var qr = m_owner.Grid.GetRefElement(this.GetRefElementIndex(j)).GetQuadratureRule((int)(deg * D));
+                    var Kref = m_owner.Grid.GetRefElement(this.GetRefElementIndex(j));
+                    var qr = Kref.GetQuadratureRule(Kref.GetJacobianDeterminantDegree(this.GetCell(j).Type));
                     double vol = 0;
                     NodeSet RefVertices = qr.Nodes;
                     MultidimensionalArray JacobianDetOut = this.m_owner.JacobianDeterminat.GetValue_Cell(RefVertices, j, 1);
@@ -509,6 +518,12 @@ namespace BoSSS.Foundation.Grid.Classic {
                 bb.Clear();
 
                 Cell Cj = this.GetCell(j);
+                if (Cj.Type.IsPolar()) {
+                    // the interpolation nodes (i.e. the vertices) alone would miss the bulge of the arcs
+                    PolarCellMapping.AddToBoundingBox(Cj.TransformationParams, bb);
+                    return;
+                }
+
                 RefElement Kref = this.GetRefElement(j);
                 NodeSet verticesLoc = Kref.GetInterpolationNodes(Cj.Type);
 

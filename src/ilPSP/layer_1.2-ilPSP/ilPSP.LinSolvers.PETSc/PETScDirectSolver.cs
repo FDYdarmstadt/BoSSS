@@ -84,6 +84,13 @@ namespace ilPSP.LinSolvers.PETSc {
         /// <summary>Additional PETSc package-specific options for this KSP.</summary>
         public string AdditionalOptions { get; set; } = string.Empty;
 
+        /// <summary>
+        /// false: a direct solve ignores the content of <c>x</c>, and <c>KSPPREONLY</c> rejects a nonzero initial guess
+        /// (e.g. the solution of the previous time step, which the BDF time-stepper passes for linear operators,
+        /// via <c>MultigridOperator.UseSolver</c> with <c>UseGuess = true</c>).
+        /// </summary>
+        protected override bool UsesInitialGuess => false;
+
         /// <inheritdoc/>
         protected override void ConfigureKsp() {
             Check(m_Native.SetKspType(m_Ksp, "preonly"), "PETSc KSPSetType");

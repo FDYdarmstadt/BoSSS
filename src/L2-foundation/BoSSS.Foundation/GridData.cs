@@ -499,6 +499,13 @@ namespace BoSSS.Foundation.Grid.Classic {
                 for (int j = 0; j < Len; j++) {
                     int jCell = j0 + j;
                     var Cl = m_Cells.GetCell(jCell);
+
+                    if (Cl.Type.IsPolar()) {
+                        // exact (non-polynomial) mapping
+                        PolarCellMapping.TransformLocal2Global(Cl.TransformationParams, LocalVerticesIn, GlobalVerticesOut.ExtractSubArrayShallow(j, -1, -1));
+                        continue;
+                    }
+
                     int iKref = m_Cells.GetRefElementIndex(jCell);
                     var Kref = Krefs[iKref];
 
@@ -570,6 +577,14 @@ namespace BoSSS.Foundation.Grid.Classic {
                     throw new NotSupportedException("One evaluation junk may contain only type of cells.");
             }
 #endif
+
+            if (ct.IsPolar()) {
+                // exact (non-polynomial) mapping
+                for (int i = 0; i < Len; i++) {
+                    PolarCellMapping.EvaluateJacobian(this.Cells.GetCell(j0 + i).TransformationParams, NS, output.ExtractSubArrayShallow(i, -1, -1, -1));
+                }
+                return;
+            }
             
             PolynomialList[] Deriv = Kref.GetInterpolationPolynomials1stDeriv(ct);
              Debug.Assert(Deriv.Length == D);
@@ -983,6 +998,14 @@ namespace BoSSS.Foundation.Grid.Classic {
 
 
             Cell Kj = this.Cells.GetCell(jCell);
+            if (Kj.Type.IsPolar()) {
+                // exact (non-polynomial) mapping with closed-form inverse, i.e. no Newton iteration
+                PolarCellMapping.TransformGlobal2Local(Kj.TransformationParams, GlobalVerticesIn, LocalVerticesOut);
+                if (NewtonConvergence != null)
+                    NewtonConvergence.SetAll(true);
+                return;
+            }
+
             if (!Kj.Type.IsLinear()) {
                 // ++++++++++++++
                 // nonlinear cell

@@ -1118,9 +1118,16 @@ namespace BoSSS.Foundation.XDG {
             //CouplingMtx_inv = Minv;
 
             MaxBasis.GetExtrapolationMatrices(CP, M);
+
+            // cache: the agglomeration pairs of this object never change, and for a lower degree,
+            // the users of 'CouplingMtx' take the leading block (hierarchical basis)
+            CouplingMtxDegree = maxDeg;
         }
 
 
+        /// <summary>
+        /// polynomial degree for which <see cref="CouplingMtx"/> was computed (-1: not yet computed), see <see cref="InitCouplingMatrices"/>
+        /// </summary>
         int CouplingMtxDegree = -1;
 
         

@@ -44,7 +44,14 @@ namespace BoSSS.Foundation {
         /// </param>
         /// <param name="beta">
         /// optional input scaling scaling for the target cells
-        /// </param>        
+        /// </param>
+        /// <remarks>
+        /// The extrapolation matrices are computed by <see cref="Basis.GetExtrapolationMatrices"/>:
+        /// on affine-linear cells, and on polar cells of the same polar grid, the polynomial continuation is exact;
+        /// on other nonlinear cells, it is an L2 projection onto the basis of the target cell.
+        /// The periodic transformation is not applied, i.e. pairs of cells which are only neighbours across a periodic edge
+        /// give wrong results (see <see cref="CellExtrapolation(CellMask, CellMask)"/>, which skips such neighbours for nonlinear cells).
+        /// </remarks>
         virtual public void CellExtrapolation<T, U>(int[,] CellPairs, T scl = default(T), U beta = default(U))
             where T : IList<double>
             where U : IList<double> //
@@ -80,11 +87,6 @@ namespace BoSSS.Foundation {
                     throw new ArgumentOutOfRangeException();
                 if (jCell1 < 0 || jCell1 >= J)
                     throw new ArgumentOutOfRangeException();
-
-                if (!this.GridDat.iGeomCells.IsCellAffineLinear(jCell0))
-                    throw new NotSupportedException("Currently not supported for curved cells.");
-                if (!this.GridDat.iGeomCells.IsCellAffineLinear(jCell1))
-                    throw new NotSupportedException("Currently not supported for curved cells.");
 
                 double _scl = 1.0;
                 if (scl != null)
@@ -127,12 +129,20 @@ namespace BoSSS.Foundation {
         /// <returns>
         /// The number of cells (locally) for which the algorithm was not able to extrapolate a value
         /// </returns>
+        /// <remarks>
+        /// Each cell is extrapolated from its neighbours with known values. If the cell or the neighbour is nonlinear, neighbours which are
+        /// only connected across periodic edges are skipped (see <see cref="CellNeighboursWithoutPeriodic"/>): the extrapolation does not
+        /// apply the periodic transformation, i.e. the polynomial of such a neighbour would be evaluated on the other side of the domain
+        /// (for nonlinear cells, the inverse mapping would typically fail). The agglomeration never crosses periodic edges.
+        /// Between affine-linear cells, the extrapolation across periodic edges is kept (as before the support of nonlinear cells),
+        /// although it suffers from the same problem.
+        /// </remarks>
         virtual public int CellExtrapolation(CellMask ExtrapolateTo, CellMask ExtrapolateFrom) {
                 //MPICollectiveWatchDog.Watch();
                 int J = this.GridDat.iLogicalCells.NoOfLocalUpdatedCells;
                 int NoOfNeigh;
                 int[] NeighIdx;
-                int[][] CN = this.GridDat.iLogicalCells.CellNeighbours;
+                int[][] CN = this.CellNeighboursWithoutPeriodic();
 
 
                 // mark all cells in which species 'Id' is known
@@ -260,6 +270,63 @@ namespace BoSSS.Foundation {
 
                 return NoOfCells_ToExtrapolate;
             }
+
+        /// <summary>
+        /// The neighbour cells (<see cref="ILogicalCellData.CellNeighbours"/>) of the locally updated cells,
+        /// without the neighbours which are only connected across periodic edges, if the cell or the neighbour is nonlinear,
+        /// see <see cref="CellExtrapolation(CellMask, CellMask)"/>;
+        /// neighbours which are connected across a periodic and a non-periodic edge (one or two cells in periodic direction) are kept.
+        /// Without periodic edges or without nonlinear cells, this is <see cref="ILogicalCellData.CellNeighbours"/>.
+        /// </summary>
+        int[][] CellNeighboursWithoutPeriodic() {
+            int J = this.GridDat.iLogicalCells.NoOfLocalUpdatedCells;
+            int[][] CN = this.GridDat.iLogicalCells.CellNeighbours;
+            int[][] C2E = this.GridDat.iLogicalCells.Cells2Edges;
+            int[,] E2C = this.GridDat.iLogicalEdges.CellIndices;
+            int[][] E2P = this.GridDat.iLogicalEdges.EdgeToParts;
+            byte[] EdgeTags = this.GridDat.iGeomEdges.EdgeTags;
+
+            bool IsPeriodic(int iEdge) {
+                // aggregation grids: the tag of the first geometrical edge of the logical edge
+                int iGeomEdge = (E2P != null && E2P[iEdge] != null) ? E2P[iEdge][0] : iEdge;
+                return EdgeTags[iGeomEdge] >= GridCommons.FIRST_PERIODIC_BC_TAG;
+            }
+
+            var R = new int[J][];
+            var PeriodicOnly = new HashSet<int>();
+            for (int j = 0; j < J; j++) {
+                // Cells2Edges: positive e: cell j is the first cell of edge e - 1; negative e: cell j is the second cell of edge -e - 1
+                PeriodicOnly.Clear();
+                foreach (int e in C2E[j]) {
+                    int iEdge = Math.Abs(e) - 1;
+                    int jNeigh = e > 0 ? E2C[iEdge, 1] : E2C[iEdge, 0];
+                    if (jNeigh >= 0 && IsPeriodic(iEdge)
+                        && !(this.GridDat.iLogicalCells.IsCellAffineLinear(j) && this.GridDat.iLogicalCells.IsCellAffineLinear(jNeigh))) // only for nonlinear cells
+                        PeriodicOnly.Add(jNeigh);
+                }
+
+                if (PeriodicOnly.Count > 0) {
+                    foreach (int e in C2E[j]) {
+                        int iEdge = Math.Abs(e) - 1;
+                        int jNeigh = e > 0 ? E2C[iEdge, 1] : E2C[iEdge, 0];
+                        if (jNeigh >= 0 && !IsPeriodic(iEdge))
+                            PeriodicOnly.Remove(jNeigh); // also a neighbour across a non-periodic edge
+                    }
+                }
+
+                if (PeriodicOnly.Count > 0) {
+                    var Neighs = new List<int>(CN[j].Length);
+                    foreach (int jNeigh in CN[j]) {
+                        if (!PeriodicOnly.Contains(jNeigh))
+                            Neighs.Add(jNeigh);
+                    }
+                    R[j] = Neighs.ToArray();
+                } else {
+                    R[j] = CN[j];
+                }
+            }
+            return R;
+        }
 
     }
 }

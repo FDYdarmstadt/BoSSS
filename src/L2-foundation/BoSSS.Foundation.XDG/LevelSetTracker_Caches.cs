@@ -281,7 +281,7 @@ namespace BoSSS.Foundation.XDG {
                     // Reference implementation
                     for (int j = 0; j < Len; j++) {
                         int jCell = j + j0;
-                        bool AffineLinear = iGeomCells.IsCellAffineLinear(j0);
+                        bool AffineLinear = iGeomCells.IsCellAffineLinear(jCell);
                         int Np = levelSet.Basis.GetLength(jCell);
 
                         if(mdaCoordinate == null) {
@@ -306,6 +306,9 @@ namespace BoSSS.Foundation.XDG {
                             output.ExtractSubArrayShallow(j, -1, -1).Multiply(Scaling[jCell], grad, mdaCoordinate_j, 0.0, "kd", "knd", "n");
                        } else {
                             var trafo = orthoTrafo.GetValue_Cell(jCell, 1, levelSet.Basis.Degree).ExtractSubArrayShallow(0, -1, -1);
+                            // the cache may hold the trafo of a higher degree: the leading block belongs to the level-set basis (hierarchical basis)
+                            if(trafo.GetLength(1) != Np)
+                                trafo = trafo.ExtractSubArrayShallow([0, 0], [Np - 1, Np - 1]);
 
                             // apply orthonormalization in non-affine/curved cells
                             var grad_trf = ilPSP.TempBuffer.GetTempMultidimensionalarray(out var iBuf, grad.Lengths);
@@ -617,7 +620,7 @@ namespace BoSSS.Foundation.XDG {
                     // Reference implementation
                     for(int j = 0; j < Len; j++) {
                         int jCell = j + j0;
-                        bool AffineLinear = iGeomCells.IsCellAffineLinear(j0);
+                        bool AffineLinear = iGeomCells.IsCellAffineLinear(jCell);
                         int Np = levelSet.Basis.GetLength(jCell);
 
                         if(mdaCoordinate == null) {
@@ -632,6 +635,9 @@ namespace BoSSS.Foundation.XDG {
                             output.ExtractSubArrayShallow(j, -1, -1, -1).Multiply(Scaling[jCell], Hessian, mdaCoordinate_j, 0.0, "kde", "knde", "n");
                         } else {
                             var trafo = orthoTrafo.GetValue_Cell(jCell, 1, levelSet.Basis.Degree).ExtractSubArrayShallow(0, -1, -1);
+                            // the cache may hold the trafo of a higher degree: the leading block belongs to the level-set basis (hierarchical basis)
+                            if(trafo.GetLength(1) != Np)
+                                trafo = trafo.ExtractSubArrayShallow([0, 0], [Np - 1, Np - 1]);
 
                             // apply orthonormalization in non-affine/curved cells
                             var Hessian_trf = ilPSP.TempBuffer.GetTempMultidimensionalarray(out var iBuf, Hessian.Lengths);
@@ -658,7 +664,7 @@ namespace BoSSS.Foundation.XDG {
                         int Len = ttt.Len;
 #if DEBUG
                         for(int l = j0; l < Len + j0; l++) {
-                            Debug.Assert(ttt.IsLinear == Cells.IsCellAffineLinear(j0));
+                            Debug.Assert(ttt.IsLinear == Cells.IsCellAffineLinear(l));
                         }
 #endif
                         //MultidimensionalArray physGradient = m_owner.Get(NS, j0, Len);

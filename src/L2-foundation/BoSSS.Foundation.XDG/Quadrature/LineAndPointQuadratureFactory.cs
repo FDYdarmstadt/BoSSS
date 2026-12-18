@@ -929,7 +929,7 @@ namespace BoSSS.Foundation.XDG.Quadrature.HMF {
                                 NumbersOfNodesPerFace = PtMeas_noOfNodesPerEdge
                             };
 
-                            var PtMeas_weights = NewMethod(EdgeData, jCell, cell2Edge_j, _roots);
+                            var PtMeas_weights = PointMeasureWeights(_roots);
 
                             subdividedRule.Weights.SetVector(PtMeas_weights);
 
@@ -1157,7 +1157,7 @@ namespace BoSSS.Foundation.XDG.Quadrature.HMF {
                                     NumbersOfNodesPerFace = new int[_roots.Length]
                                 };
 
-                                var PtMeas_weights = NewMethod(grdDat.Edges, jCell, cell2Edge_j, _roots);
+                                var PtMeas_weights = PointMeasureWeights(_roots);
                                 double[][] _PtMeas_weights = new double[_roots.Length][];
                                 int cnt = 0;
                                 for (int e = 0; e < _roots.Length; e++) {
@@ -1197,57 +1197,15 @@ namespace BoSSS.Foundation.XDG.Quadrature.HMF {
             this.m_LineMeasureNeg.Add(order, LineMeasureNeg_result.ToArray());
         }
 
-        private static List<double> NewMethod(GridData.EdgeData EdgeData, int jCell, int[] cell2Edge_j, double[][] _roots) {
-            var edge2Cell = EdgeData.CellIndices;
-            var FaceIdx = EdgeData.FaceIndices;
-
+        /// <summary>
+        /// weights of the point rule: one weight for each root of the level set on the cell boundary;
+        /// a point measure does not depend on the geometry, i.e. the weights are 1 for affine-linear and nonlinear edges alike.
+        /// </summary>
+        private static List<double> PointMeasureWeights(double[][] _roots) {
             var PtMeas_weights = new List<double>();
             for (int e = 0; e < _roots.Length; e++) { // loop over faces...
-
-                double[] roots = _roots[e];
-
-
-                int iEdge = -1;
-                int _inOut = -1;
-                {
-                    // finding the edge: this code is provisory
-
-                    //int _inOut = -1;
-                    foreach (int em in cell2Edge_j) {
-                        int _iedge = Math.Abs(em) - 1;
-                        _inOut = em > 0 ? 0 : 1;
-
-                        if (edge2Cell[_iedge, _inOut] == jCell && FaceIdx[_iedge, _inOut] == e) {
-                            iEdge = _iedge;
-                            break;
-                        }
-                    }
-                    if (iEdge < 0)
-                        throw new ApplicationException();
-                    //if (!EdgeData.IsEdgeConformal(iEdge, _inOut))
-                    //    throw new NotSupportedException("hanging nodes not supported");
-                    if (!EdgeData.IsEdgeAffineLinear(iEdge))
-                        throw new NotSupportedException("no curved element support yet.");
-                }
-
-                //for (int l = 0; l < roots.Length; l++) {
-                //    PtMeas_weights.Add(1.0 / scalings[iEdge]);
-                //}
-
-                if (!EdgeData.IsEdgeConformal(iEdge, _inOut)) {
-                    // compute new scaling for non-conforming edges
-
-                    //double scaling = EdgeData.GetSqrtGramianForNonConformEdge(iEdge, _inOut);
-
-                    for (int l = 0; l < roots.Length; l++) {
-                        PtMeas_weights.Add(1.0);// / scaling);
-                    }
-
-                } else {
-                    // use standard scaling of the edges
-                    for (int l = 0; l < roots.Length; l++) {
-                        PtMeas_weights.Add(1.0);// / scalings[iEdge]);
-                    }
+                for (int l = 0; l < _roots[e].Length; l++) {
+                    PtMeas_weights.Add(1.0);
                 }
             }
             return PtMeas_weights;

@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\L3-solution\BoSSS.Solution\BoSSS.Solution.csproj" />
     <ProjectReference Include="..\XNSE_Solver\XNSE_Solver.csproj" />
     <ProjectReference Include="..\XNSFE_Solver\XNSFE_Solver.csproj" />
+    <ProjectReference Include="..\XdgPoisson3\XdgPoisson3.csproj" />
 
   </ItemGroup>
 

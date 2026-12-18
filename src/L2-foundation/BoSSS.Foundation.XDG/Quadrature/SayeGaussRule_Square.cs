@@ -138,6 +138,18 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
         }
 
         readonly double boundSafety = 1.1;
+
+        /// <summary>
+        /// Entry-wise absolute value of the Hessian of the level set w.r.t. reference coordinates, at a single node
+        /// </summary>
+        MultidimensionalArray AbsReferenceHessian(NodeSet node, int cell) {
+            MultidimensionalArray hessian = lsData.GetLevelSetReferenceHessian(node, cell, 1);
+            // copy, since the returned array may be owned by the cache
+            hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 }).CloneAs();
+            hessian.ApplyAll(x => Math.Abs(x));
+            return hessian;
+        }
+
         /// <summary>
         /// First order approximation of  delta >= sup_x|psi(x) - psi(x_center)|  
         /// </summary>
@@ -156,17 +168,7 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             NodeSet nodeOnPsi = psi.ProjectOnto(x_center);
             MultidimensionalArray grad = ReferenceGradient(nodeOnPsi, cell);
 
-
-            MultidimensionalArray jacobian = grid.Jacobian.GetValue_Cell(nodeOnPsi, cell, 1);
-            jacobian = jacobian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
-
-            LevelSet levelSet = lsData.LevelSet as LevelSet;
-            MultidimensionalArray hessian = MultidimensionalArray.Create(1, 1, 2, 2);
-            levelSet.EvaluateHessian(cell, 1, nodeOnPsi, hessian);
-            hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 }).CloneAs();
-            hessian.ApplyAll(x => Math.Abs(x));
-
-            MultidimensionalArray delta1 = diameters.TransposeTo() * jacobian.TransposeTo() * hessian * jacobian * diameters;
+            MultidimensionalArray delta1 = diameters.TransposeTo() * AbsReferenceHessian(nodeOnPsi, cell) * diameters;
 
 
             grad.ApplyAll(x => Math.Abs(x));
@@ -196,16 +198,9 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
             MultidimensionalArray diameters = MultidimensionalArray.CreateWrapper(arr, new int[] { 2, 1 });
 
             NodeSet nodeOnPsi = psi.ProjectOnto(x_center);
-            MultidimensionalArray hessian = lsData.GetLevelSetReferenceHessian(nodeOnPsi, cell, 1);
-            hessian = hessian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
-
-            //MultidimensionalArray jacobian = grid.InverseJacobian.GetValue_Cell(nodeOnPsi, cell, 1);
-            //jacobian = jacobian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
-
-            hessian.ApplyAll(x => Math.Abs(x));
 
             //abs(Hessian) * diameters = delta 
-            MultidimensionalArray delta = hessian * diameters;
+            MultidimensionalArray delta = AbsReferenceHessian(nodeOnPsi, cell) * diameters;
             delta = delta.ExtractSubArrayShallow(new int[] { -1, 0 });
 
             //Check if suitable
@@ -251,18 +246,14 @@ namespace BoSSS.Foundation.XDG.Quadrature.Saye {
 
         #region Evaluate Saye Integrand
 
+        /// <summary>
+        /// Gradient of the level set w.r.t. reference coordinates, at a single node.
+        /// </summary>
         private MultidimensionalArray ReferenceGradient(NodeSet Node, int Cell)
         {
             MultidimensionalArray gradient = lsData.GetLevelSetReferenceGradients(Node, Cell, 1);
+            // copy, since the returned array may be owned by the cache and callers modify the result
             gradient = gradient.ExtractSubArrayShallow(new int[] { 0, 0, -1 }).CloneAs();
-
-            //MultidimensionalArray jacobian = grid.Jacobian.GetValue_Cell(Node, Cell, 1);
-            //jacobian = jacobian.ExtractSubArrayShallow(new int[] { 0, 0, -1, -1 });
-            //jacobian.TransposeInPlace();
-
-            //double[] tmp_grad = gradient.Storage;
-            //jacobian.MatVecMulInplace(1, tmp_grad, false);
-
             return gradient;
         }
 

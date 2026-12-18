@@ -227,6 +227,18 @@ namespace BoSSS.Foundation.Grid.RefElements {
         /// </summary>
         Point = 37,
 
+        /// <summary>
+        /// Polar square, i.e. an annular sector, with the exact (non-polynomial) mapping,
+        /// stored by its 4 vertices
+        /// </summary>
+        Square_Polar = 38,
+
+        /// <summary>
+        /// Polar cube, i.e. a sector of a cylindrical shell with its axis parallel to z, with the exact (non-polynomial) mapping,
+        /// stored by its 8 vertices
+        /// </summary>
+        Cube_Polar = 39,
+
 
         /// <summary>
         /// All flags on, implementing this ensures that the enum 
@@ -251,6 +263,14 @@ namespace BoSSS.Foundation.Grid.RefElements {
                 || type == CellType.Triangle_3
                 || type == CellType.Line_2
                 || type == CellType.Point);
+        }
+
+        /// <summary>
+        /// True, if <paramref name="type"/> represents a polar cell (<see cref="CellType.Square_Polar"/>, <see cref="CellType.Cube_Polar"/>),
+        /// whose mapping is evaluated by <see cref="BoSSS.Foundation.Grid.Classic.PolarCellMapping"/>.
+        /// </summary>
+        static public bool IsPolar(this CellType type) {
+            return type == CellType.Square_Polar || type == CellType.Cube_Polar;
         }
 
         /// <summary>

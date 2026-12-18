@@ -54,24 +54,29 @@ namespace BoSSS.Application.MultigridTest {
             BoSSS.Solution.Application.InitMPI(args);
             ilPSP.Environment.NumThreads = 1;
             //TestProgramCurvedMG.Init();
-            TestProgramLinearMG.Init();
+            var linearTests = new TestProgramLinearMG();
+            linearTests.Init();
 
-            BoSSS.Application.MultigridTest.TestProgramLinearMG.XDG_Norm(1, 0.0d, 0, MultigridOperator.Mode.SymPart_DiagBlockEquilib_DropIndefinite);
+            linearTests.XDG_Norm(1, 0.0d, 0, MultigridOperator.Mode.SymPart_DiagBlockEquilib_DropIndefinite);
 
-            //BoSSS.Application.MultigridTest.TestProgramLinearMG.RestictionMatrixTest(1);
-            //BoSSS.Application.MultigridTest.TestProgramLinearMG.XDG_MatrixPolynomialRestAndPrlgTest(0,0.0d,0);
-            //BoSSS.Application.MultigridTest.TestProgramLinearMG.RestrictionOfSystemOpTest();
-            //BoSSS.Application.MultigridTest.TestProgramLinearMG.XDG_Norm(0, 0.1, 1, MultigridOperator.Mode.SymPart_DiagBlockEquilib);
-            //BoSSS.Application.MultigridTest.TestProgramLinearMG.XDG_MatrixPolynomialRestAndPrlgTest_2(0, 0.3d);
+            //var polarTests = new TestProgramPolarMG();
+            //polarTests.Init();
+            //polarTests.XDG_Norm(1, 0.0d, 0, MultigridOperator.Mode.SymPart_DiagBlockEquilib_DropIndefinite);
+
+            //linearTests.RestictionMatrixTest(1);
+            //linearTests.XDG_MatrixPolynomialRestAndPrlgTest(0,0.0d,0);
+            //linearTests.RestrictionOfSystemOpTest();
+            //linearTests.XDG_Norm(0, 0.1, 1, MultigridOperator.Mode.SymPart_DiagBlockEquilib);
+            //linearTests.XDG_MatrixPolynomialRestAndPrlgTest_2(0, 0.3d);
             //BoSSS.Application.MultigridTest.TestProgram.XDG_MatrixPolynomialRestAndPrlgTest(1, 0.0d, 1);
-            //BoSSS.Application.MultigridTest.TestProgramLinearMG.XDG_ProlongationTest(3, 0.0d, 1, MultigridOperator.Mode.IdMass);
+            //linearTests.XDG_ProlongationTest(3, 0.0d, 1, MultigridOperator.Mode.IdMass);
             //TestProgram.XDG_ProlongationTest(0, 0.3, 1, MultigridOperator.Mode.IdMass);
             //BoSSS.Application.MultigridTest.TestProgramCurvedMG.PrlgAndRestTest(1);
             //BoSSS.Application.MultigridTest.TestProgram.XDG_MatrixPolynomialRestAndPrlgTest(0, 0.0d, 0);
             //BoSSS.Application.MultigridTest.TestProgram.XDG_MatrixPolynomialRestAndPrlgTest(2, 0.0d, 0);
             //BoSSS.Application.MultigridTest.TestProgram.XDG_MatrixPolynomialRestAndPrlgTest(3, 0.0d, 1);
             //BoSSS.Application.MultigridTest.TestProgramCurvedMG.XDG_MatrixPolynomialRestAndPrlgTest_2(0, 0.0);
-            //BoSSS.Application.MultigridTest.TestProgramLinearMG.XDG_MatrixPolynomialRestAndPrlgTest(0, 0.0d, 0);
+            //linearTests.XDG_MatrixPolynomialRestAndPrlgTest(0, 0.0d, 0);
             foreach(int w in new int[] { 0 }) {
                 for(int p = 1; p <= 1; p++) {
                     //TestProgram.ProlongationTest(p);

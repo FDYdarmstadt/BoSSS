@@ -488,6 +488,34 @@ namespace BoSSS.Foundation.XDG.Quadrature.HMF {
             //return roots;
         }
 
+        /// <summary>
+        /// The DG coordinates of <paramref name="levelSetField"/> in cell <paramref name="cell"/> with respect to the
+        /// reference polynomials (<see cref="Basis.Polynomials"/>), i.e. the coefficients which, combined with
+        /// <see cref="ProjectedPolynomialCoefficients"/>, give the level set on this segment (up to a constant factor):
+        /// - affine cells: the basis functions are the reference polynomials times a constant, i.e. the DG coordinates can be used directly;
+        /// - nonlinear cells: the basis functions are linear combinations of the reference polynomials (orthonormalization),
+        ///   phi_n = sum_m p_m T[m,n], so the level set is sum_m p_m (sum_n T[m,n] u_n).
+        /// </summary>
+        static double[] GetCoordinatesWrtReferencePolynomials(LevelSet levelSetField, int cell, int noOfPolynomials) {
+            double[] u = new double[noOfPolynomials];
+            for (int i = 0; i < noOfPolynomials; i++) {
+                u[i] = levelSetField.Coordinates[cell, i];
+            }
+
+            var gdat = levelSetField.GridDat;
+            if (gdat.iGeomCells.IsCellAffineLinear(cell)) {
+                return u;
+            }
+
+            // the cache may hold the trafo of a higher degree: the leading block belongs to the level-set basis (hierarchical basis)
+            int N = noOfPolynomials;
+            var T = gdat.ChefBasis.OrthonormalizationTrafo.GetValue_Cell(cell, 1, levelSetField.Basis.Degree)
+                .ExtractSubArrayShallow(new int[] { 0, 0, 0 }, new int[] { -1, N - 1, N - 1 });
+            double[] uRef = new double[N];
+            MultidimensionalArray.CreateWrapper(uRef, N).Multiply(1.0, T, MultidimensionalArray.CreateWrapper(u, N), 0.0, "m", "mn", "n");
+            return uRef;
+        }
+
         #region IEquatable<LineSegment> Members
 
         /// <summary>
@@ -592,9 +620,10 @@ namespace BoSSS.Foundation.XDG.Quadrature.HMF {
                 int maxNoOfCoefficientsPerDimension = levelSetField.Basis.Degree + 1;
                 int noOfPolynomials = segment.ProjectedPolynomialCoefficients.GetLength(1);
 
+                double[] dgCoordinates = GetCoordinatesWrtReferencePolynomials(levelSetField, cell, noOfPolynomials);
                 double[] coefficients = new double[maxNoOfCoefficientsPerDimension];
                 for (int i = 0; i < noOfPolynomials; i++) {
-                    double dgCoefficient = levelSetField.Coordinates[cell, i];
+                    double dgCoefficient = dgCoordinates[i];
                     for (int j = 0; j < maxNoOfCoefficientsPerDimension; j++) {
                         coefficients[j] += dgCoefficient * segment.ProjectedPolynomialCoefficients[iKref, i, j];
                     }
@@ -692,9 +721,10 @@ namespace BoSSS.Foundation.XDG.Quadrature.HMF {
                 int maxNoOfCoefficientsPerDimension = levelSetField.Basis.Degree + 1;
                 int noOfPolynomials = segment.ProjectedPolynomialCoefficients.GetLength(1);
 
+                double[] dgCoordinates = GetCoordinatesWrtReferencePolynomials(levelSetField, cell, noOfPolynomials);
                 double[] coefficients = new double[maxNoOfCoefficientsPerDimension];
                 for (int i = 0; i < noOfPolynomials; i++) {
-                    double dgCoefficient = levelSetField.Coordinates[cell, i];
+                    double dgCoefficient = dgCoordinates[i];
                     for (int j = 0; j < maxNoOfCoefficientsPerDimension; j++) {
                         coefficients[j] += dgCoefficient * segment.ProjectedPolynomialCoefficients[iKref, i, j];
                     }

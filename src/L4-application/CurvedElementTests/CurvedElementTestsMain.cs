@@ -1,4 +1,5 @@
 using System;
+using BoSSS.Foundation.Grid.RefElements;
 using BoSSS.Solution;
 
 namespace BoSSS.Application.CurvedElementTests {
@@ -12,15 +13,19 @@ namespace BoSSS.Application.CurvedElementTests {
             BoSSS.Solution.Application.InitMPI(args);
 
             // call the test(s) you want to debug here:
-            foreach(int resolution in new[] { 1, 2 }) {
-                for(int degree = 1; degree <= 3; degree++) {
-                    TaylorCouetteTests.SteadyStokesOnPeriodicWedge(degree, resolution);
-                    TaylorCouetteTests.SteadyNavierStokesOnPeriodicWedge(degree, resolution);
+            foreach(CellType cellType in new[] { CellType.Square_16, CellType.Square_Polar }) {
+                foreach(int resolution in new[] { 1, 2 }) {
+                    for(int degree = 1; degree <= 3; degree++) {
+                        TaylorCouetteTests.SteadyStokesOnPeriodicWedge(degree, resolution, cellType);
+                        TaylorCouetteTests.SteadyNavierStokesOnPeriodicWedge(degree, resolution, cellType);
+                    }
                 }
             }
-            for(int degree = 1; degree <= 2; degree++) {
-                TaylorCouetteTests.SteadyStokesOnPeriodicCylinderWedge(degree);
-                TaylorCouetteTests.SteadyNavierStokesOnPeriodicCylinderWedge(degree);
+            foreach(CellType cellType in new[] { CellType.Cube_64, CellType.Cube_Polar }) {
+                for(int degree = 1; degree <= 2; degree++) {
+                    TaylorCouetteTests.SteadyStokesOnPeriodicCylinderWedge(degree, cellType);
+                    TaylorCouetteTests.SteadyNavierStokesOnPeriodicCylinderWedge(degree, cellType);
+                }
             }
 
             BoSSS.Solution.Application.FinalizeMPI();
