@@ -43,7 +43,13 @@ namespace MPI.Wrappers {
             return MPIBroadcast(o, root, csMPI.Raw._COMM.WORLD);
         }
 
-        static readonly MessagePackSerializerOptions MsgPackOptions =
+        /// <summary>
+        /// MessagePack options used to serialize objects for broadcast and gather operations.
+        /// Higher layers (ilPSP) replace this by options which also handle
+        /// <see cref="System.Runtime.Serialization.DataContractAttribute"/> types and
+        /// types without default constructors.
+        /// </summary>
+        public static MessagePackSerializerOptions MsgPackOptions { get; set; } =
             MessagePackSerializerOptions.Standard.WithResolver(TypelessContractlessStandardResolver.Instance);
 
         /// <summary>
