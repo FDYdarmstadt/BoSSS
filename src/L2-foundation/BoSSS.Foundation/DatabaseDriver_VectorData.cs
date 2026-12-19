@@ -55,6 +55,27 @@ namespace BoSSS.Foundation.IO {
         }
 
         /// <summary>
+        /// Broadcasts a <see cref="DistributedVectorHeader"/> from rank 0 to all other processes.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="DistributedVectorHeader"/> is nested in this internal class, i.e. it is not visible outside of this assembly;
+        /// the dynamic formatters of MessagePack (used by <see cref="MPIExtensions.MPIBroadcast{T}(T, int)"/>) cannot access such types
+        /// ("TypeLoadException: ... attempting to implement an inaccessible interface").
+        /// Therefore, its members, which are all of public types, are broadcast instead of the header object itself.
+        /// </remarks>
+        static DistributedVectorHeader BroadcastHeader(DistributedVectorHeader header) {
+            (Guid Guid, long[] Partitioning, bool UseGzip)? data = header == null ? null : (header.m_Guid, header.Partitioning, header.UseGzip);
+            data = data.MPIBroadcast(0);
+            if (data == null)
+                return null;
+            return new DistributedVectorHeader() {
+                m_Guid = data.Value.Guid,
+                Partitioning = data.Value.Partitioning,
+                UseGzip = data.Value.UseGzip
+            };
+        }
+
+        /// <summary>
         /// Saves a vector to the database, allocating a GUID automatically.
         /// </summary>
         /// <param name="vector"></param>
@@ -243,7 +264,7 @@ namespace BoSSS.Foundation.IO {
                 e.ExceptionBcast();
 
                 // broadcast
-                header = header.MPIBroadcast(0);
+                header = BroadcastHeader(header);
 
                 // define partition, if necessary
                 if (part == null) {
@@ -351,7 +372,7 @@ namespace BoSSS.Foundation.IO {
                 e.ExceptionBcast();
 
                 // broadcast
-                header = header.MPIBroadcast(0);
+                header = BroadcastHeader(header);
 
                 // define partition, if necessary
                 if (part == null)
