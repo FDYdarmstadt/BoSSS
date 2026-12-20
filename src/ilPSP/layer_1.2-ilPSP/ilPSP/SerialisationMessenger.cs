@@ -369,8 +369,7 @@ namespace ilPSP.Utils {
         object DeserializeObject(byte[] data, int serializedLength) {
             // Receive buffers can be reused for a smaller subsequent message.
             // Pass only the bytes received this time, excluding stale trailing data.
-            return MessagePackSerializer.Deserialize<object>(
-                new ReadOnlyMemory<byte>(data, 0, serializedLength), SerializationOptions);
+            return MessagePackSerializer.Deserialize<object>(new ReadOnlyMemory<byte>(data, 0, serializedLength), SerializationOptions);
         }
 
 
