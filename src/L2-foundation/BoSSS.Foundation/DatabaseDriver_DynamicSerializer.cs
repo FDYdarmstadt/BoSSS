@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using ilPSP.Tracing;
 using NUnit.Framework.Interfaces;
+using System.IO;
 
 namespace BoSSS.Foundation.IO {
     class ReflectionVectorDataSerializer {
@@ -52,15 +53,25 @@ namespace BoSSS.Foundation.IO {
         }
 
         public IList<object> LoadVector(Guid id, Type vectorType, ref Partitioning part) {
-            using (var tr = new FuncTrace("VectorDataSerializer.LoadVector")) {
+            using(var tr = new FuncTrace("VectorDataSerializer.LoadVector")) {
                 MethodInfo method = GetGenericMethod(
-                typeof(ReflectionVectorDataSerializer),
-                "LoadVector_ValueTypeCapable",
-                new Type[] { vectorType },
-                new Type[] { typeof(Guid), typeof(Partitioning) }
-                );
-                IList<object> data = (IList<object>)method.Invoke(this, new object[] { id, part });
-                return data;
+                    typeof(ReflectionVectorDataSerializer),
+                    "LoadVector_ValueTypeCapable",
+                    new Type[] { vectorType },
+                    new Type[] { typeof(Guid), typeof(Partitioning) }
+                    );
+                try {
+                    IList<object> data = (IList<object>)method.Invoke(this, new object[] { id, part });
+                    return data;
+                } catch(Exception ex) {
+                    using(var err = new StreamWriter("err-LoadVector-" + MPI.Wrappers.csMPI.Rank_World + "of" + MPI.Wrappers.csMPI.Size_World + ".txt")) {
+                        err.WriteLine(ex.Message);
+                        err.WriteLine("ID = " + id);
+                        err.WriteLine(" part = " + (part?.ToString() ?? "part is null"));
+                        err.Flush();
+                    }
+                    throw ex;
+                }
             }
         }
 
