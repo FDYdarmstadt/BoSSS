@@ -1,6 +1,8 @@
 File: XMLDOCTOMD.py
 Destination: d:\Users\monzer\Documents\BoSSS-master\public\doc
 
+# Conversion from XDMDOC output to readable markdown documentation
+
 To run XMLDOCTOMD from cmd line:
 cd /d/Users/monzer/Documents/BoSSS-master/public/doc
 python XMLDOCTOMD.py 1      					------------------  Based on class
@@ -29,3 +31,4 @@ How it works?
    
    If Namespace mode (2) is chosen, conversion of XMLDOC → Markdown based on namespace takes place, which is used for gpt knowledge.
       Upload the generated Markdown files to your Custom GPT’s knowledge base.
+
