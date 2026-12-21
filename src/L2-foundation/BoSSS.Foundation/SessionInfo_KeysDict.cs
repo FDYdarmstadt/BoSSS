@@ -25,13 +25,20 @@ using ilPSP;
 using System.Diagnostics;
 
 namespace BoSSS.Foundation.IO {
-    public partial class SessionInfo {
+    public partial class SessionInfo : MessagePack.IMessagePackSerializationCallbackReceiver {
 
         [OnDeserialized]
         private void AfterDeserialisation(StreamingContext context) {
             if (this.m_KeysAndQueries == null)
                 this.m_KeysAndQueries = new KeysDict();
             this.m_KeysAndQueries.m_Owner = this;
+        }
+
+        void MessagePack.IMessagePackSerializationCallbackReceiver.OnBeforeSerialize() {
+        }
+
+        void MessagePack.IMessagePackSerializationCallbackReceiver.OnAfterDeserialize() {
+            AfterDeserialisation(default);
         }
 
         /// <summary>

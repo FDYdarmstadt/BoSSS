@@ -14,8 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-using Newtonsoft.Json;
-using Newtonsoft.Json.Bson;
+using MessagePack;
+using MessagePack.Resolvers;
 using NUnit.Framework;
 using System;
 using System.Collections;
@@ -25,6 +25,7 @@ using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Runtime.Serialization;
 using System.Runtime.CompilerServices;
+using MessagePack.Formatters;
 
 //using System.Runtime.Serialization.Formatters.Binary;
 
@@ -43,52 +44,28 @@ namespace MPI.Wrappers {
             return MPIBroadcast(o, root, csMPI.Raw._COMM.WORLD);
         }
 
-        [Serializable]
-        class JsonContainer<T> {
-            public T PayLoad;
-        }
+        /// <summary>
+        /// MessagePack options used to serialize objects for broadcast and gather operations.
+        /// Higher layers (ilPSP) replace this by options which also handle
+        /// <see cref="System.Runtime.Serialization.DataContractAttribute"/> types and
+        /// types without default constructors.
+        /// </summary>
+        public static MessagePackSerializerOptions MsgPackOptions { get; set; } =
+            MessagePackSerializerOptions.Standard.WithResolver(TypelessContractlessStandardResolver.Instance);
 
-        static JsonSerializer jsonFormatter {
-            get {
-                return new JsonSerializer() {
-                    NullValueHandling = NullValueHandling.Include,
-                    TypeNameHandling = TypeNameHandling.All,
-                    ConstructorHandling = ConstructorHandling.AllowNonPublicDefaultConstructor,
-                    ReferenceLoopHandling = ReferenceLoopHandling.Serialize,
-                    //TypeNameAssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Full
-                    TypeNameAssemblyFormatHandling = TypeNameAssemblyFormatHandling.Full
-                };
-            }
-        }
-
+        /// <summary>
+        /// MessagePack serialization (used by broadcast and gather operations)
+        /// </summary>
         static byte[] SerializeObject<T>(T o) {
-            int Size;
-            byte[] buffer;
-            using(var ms = new MemoryStream()) {
-                //_Formatter.Serialize(ms, o);
-                using(var w = new BsonDataWriter(ms)) {
-                    jsonFormatter.Serialize(w, new JsonContainer<T>() { PayLoad = o });
-                    Size = (int)ms.Position;
-                }
-                buffer = ms.GetBuffer();
-            }
-
-            if(Size <= 0)
-                throw new IOException("Error serializing object for MPI broadcast - size is 0");
-            Array.Resize(ref buffer, Size);
+            byte[] buffer = MessagePackSerializer.Serialize<object>(o, MsgPackOptions);
+            if(buffer.Length <= 0)
+                throw new IOException("Error serializing object for MPI communication - size is 0");
             return buffer;
         }
 
         static T DeserializeObject<T>(byte[] buffer) {
-            using(var ms = new MemoryStream(buffer)) {
-                using(var w = new BsonDataReader(ms)) {
-                    var containerObj = (JsonContainer<T>)jsonFormatter.Deserialize(w, typeof(JsonContainer<T>));
-                    return containerObj.PayLoad;
-                }
-                
-            }
+            return (T)MessagePackSerializer.Deserialize<object>(buffer, MsgPackOptions);
         }
-
 
         /// <summary>
         /// broadcasts an object to all other processes in the 
@@ -109,7 +86,6 @@ namespace MPI.Wrappers {
         /// type of the object to transmit
         /// </typeparam>
         static public T MPIBroadcast<T>(this T o, int root, MPI_Comm comm) {
-
             int MyRank;
             csMPI.Raw.Comm_Rank(comm, out MyRank);
 
@@ -124,7 +100,10 @@ namespace MPI.Wrappers {
             int Size = -1;
 
             if(root == MyRank) {
-                buffer = SerializeObject<T>(o);
+                if(o != null)
+                    buffer = SerializeObject<T>(o);
+                else
+                    buffer = new byte[0];
                 Size = buffer.Length;
             }
 
@@ -135,21 +114,25 @@ namespace MPI.Wrappers {
             // ---------------------------
             // 2nd phase: broadcast object
             // ---------------------------
-            Debug.Assert(Size > 0);
             if(buffer == null) {
                 buffer = new byte[Size];
             }
 
-            unsafe {
-                fixed(byte* pBuffer = buffer) {
-                    csMPI.Raw.Bcast((IntPtr)pBuffer, Size, csMPI.Raw._DATATYPE.BYTE, root, comm);
+            if(Size > 0) {
+                unsafe {
+                    fixed(byte* pBuffer = buffer) {
+                        csMPI.Raw.Bcast((IntPtr)pBuffer, Size, csMPI.Raw._DATATYPE.BYTE, root, comm);
+                    }
                 }
             }
 
             if(MyRank == root) {
                 return o;
             } else {
-                return DeserializeObject<T>(buffer);
+                if(Size > 0)
+                    return DeserializeObject<T>(buffer);
+                else
+                    return default(T);
             }
             
         }
@@ -382,7 +365,7 @@ namespace MPI.Wrappers {
             // -----------------------------------------------------
             // 2nd phase: gather data 
             // -----------------------------------------------------
-            byte[] rcvBuffer = buffer.MPIGatherv(Sizes);
+            byte[] rcvBuffer = buffer.MPIGatherv(Sizes, root, comm);
 
             // -----------------------------------------------------
             // 3rd phase: de-serialize
@@ -661,7 +644,7 @@ namespace MPI.Wrappers {
         /// </summary>
         static public void MPIOr(this BitArray b, MPI_Comm comm) {
             int L = b.Length;
-            int Lx = L / 32 + 1;
+            int Lx = (L + 31) / 32; // no spare word; 0 for an empty BitArray
             int[] s_buf = new int[Lx];
             int[] r_buf = new int[Lx];
 
@@ -720,7 +703,7 @@ namespace MPI.Wrappers {
         /// </summary>
         static public void MPIAnd(this BitArray b, MPI_Comm comm) {
             int L = b.Length;
-            int Lx = L / 32 + 1;
+            int Lx = (L + 31) / 32; // no spare word; 0 for an empty BitArray
             int[] s_buf = new int[Lx];
             int[] r_buf = new int[Lx];
 
@@ -1482,11 +1465,11 @@ namespace MPI.Wrappers {
                     
                     csMPI.Raw.Allgather(
                         (IntPtr)sendbuf,
-                        1,
-                        csMPI.Raw._DATATYPE.INT,
+                        L,
+                        csMPI.Raw._DATATYPE.BYTE, // bool is one byte in .NET
                         (IntPtr)recvbuf,
-                        1,
-                        csMPI.Raw._DATATYPE.INT,
+                        L,
+                        csMPI.Raw._DATATYPE.BYTE,
                         comm);
                 }
             }
@@ -1573,7 +1556,7 @@ namespace MPI.Wrappers {
         /// Gathers single numbers form each MPI rank in an array
         /// </summary>
         static public double[] MPIAllGather(this double d, MPI_Comm comm) {
-            csMPI.Raw.Comm_Size(csMPI.Raw._COMM.WORLD, out int size);
+            csMPI.Raw.Comm_Size(comm, out int size);
 
             double[] result = new double[size];
             unsafe {

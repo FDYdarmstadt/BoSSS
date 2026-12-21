@@ -31,7 +31,7 @@ namespace BoSSS.Foundation.IO {
     /// </summary>
     [Serializable]
     [DataContract]
-    public class TimestepInfo : ITimestepInfo {
+    public class TimestepInfo : ITimestepInfo, MessagePack.IMessagePackSerializationCallbackReceiver {
 
         #region Constructors
 
@@ -57,8 +57,7 @@ namespace BoSSS.Foundation.IO {
         /// <param name="fields">
         /// The fields associated with this time-step.
         /// </param>
-        public TimestepInfo(
-            double physTime, ISessionInfo session, TimestepNumber TimestepNo, IEnumerable<DGField> fields) {
+        public TimestepInfo(double physTime, ISessionInfo session, TimestepNumber TimestepNo, IEnumerable<DGField> fields) {
 
             // check & set grid
             this.m_GridGuid = fields.Count() > 0 ? fields.First().Basis.GridDat.GridID : Guid.Empty;
@@ -94,14 +93,8 @@ namespace BoSSS.Foundation.IO {
             this.Session = session;
             this.m_FieldInitializers = fields.Select(f => f.Initializer).ToArray();
             CreationTime = DateTime.Now;
-
         }
-
-       
-
-
-
-
+  
         /// <summary>
         /// Creates a new instance of <see cref="TimestepInfo"/>
         /// </summary>
@@ -248,6 +241,13 @@ namespace BoSSS.Foundation.IO {
         private void Initialize(StreamingContext context) {
             // init fields as lazy list
             m_Fields = new Lazy<IEnumerable<DGField>>(GetFields);
+        }
+
+        void MessagePack.IMessagePackSerializationCallbackReceiver.OnBeforeSerialize() {
+        }
+
+        void MessagePack.IMessagePackSerializationCallbackReceiver.OnAfterDeserialize() {
+            Initialize(default);
         }
 
         /// <summary>

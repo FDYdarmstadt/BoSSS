@@ -338,5 +338,12 @@ namespace ilPSP {
             else
                 return new Partitioning(this.LocalLength, this.MPI_Comm);
         }
+
+        /// <summary>
+        /// 
+        /// </summary>
+        public override string ToString() {
+            return "R" + this.m_rank + "of" + this.m_size + ": " + this.m_LocalLengths.ToConcatString("[", ", ", "]");
+        }
     }
 }

@@ -2254,7 +2254,7 @@ namespace BoSSS.Foundation.XDG {
                     // processors without remaining cells only send a dummy (volume 0), which must never be chosen:
                     // if all remaining cells have zero volume, the dummy with the smaller global index would win in every iteration,
                     // nobody would make progress and this loop would never end
-                    var cellWithMaxVolumeGlobal = new { HasCell = possibleGroupTargets.Count > 0, GlobalCellNumber = globalCellNumberWithMaxVolume, CellVolume = cellWithMaxVolume.CellVolume };
+                    (bool HasCell, long GlobalCellNumber, double CellVolume) cellWithMaxVolumeGlobal = (possibleGroupTargets.Count > 0, globalCellNumberWithMaxVolume, cellWithMaxVolume.CellVolume );
 
                     //Gather all the biggest cells from each processor and choose the global biggest (cells can have the same volume so use global cell index as a second criterion)
                     var cellWithMaxVolumeArray = cellWithMaxVolumeGlobal.MPIAllGatherO();
