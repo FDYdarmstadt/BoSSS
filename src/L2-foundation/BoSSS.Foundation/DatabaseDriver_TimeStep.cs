@@ -12,7 +12,7 @@ using MPI.Wrappers;
 using ilPSP.Utils;
 
 namespace BoSSS.Foundation.IO {
-    class TimeStepDatabaseDriver :MPIProcess {
+    class TimeStepDatabaseDriver : MPIProcess {
 
         readonly IVectorDataSerializer Driver;
         IFileSystemDriver fsDriver;
@@ -40,6 +40,7 @@ namespace BoSSS.Foundation.IO {
                     tsi.ID = timestepGuid;
                 }
                 tsi = tsi.MPIBroadcast(0);
+                
                 tsi.Database = database;
                 tsi.WriteTime = Utils.GetTimestepFileWriteTime(tsi);
                 return tsi;

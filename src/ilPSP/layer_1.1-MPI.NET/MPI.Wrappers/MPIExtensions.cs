@@ -25,6 +25,7 @@ using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Runtime.Serialization;
 using System.Runtime.CompilerServices;
+using MessagePack.Formatters;
 
 //using System.Runtime.Serialization.Formatters.Binary;
 
@@ -85,7 +86,6 @@ namespace MPI.Wrappers {
         /// type of the object to transmit
         /// </typeparam>
         static public T MPIBroadcast<T>(this T o, int root, MPI_Comm comm) {
-
             int MyRank;
             csMPI.Raw.Comm_Rank(comm, out MyRank);
 
@@ -100,7 +100,10 @@ namespace MPI.Wrappers {
             int Size = -1;
 
             if(root == MyRank) {
-                buffer = SerializeObject<T>(o);
+                if(o != null)
+                    buffer = SerializeObject<T>(o);
+                else
+                    buffer = new byte[0];
                 Size = buffer.Length;
             }
 
@@ -111,21 +114,25 @@ namespace MPI.Wrappers {
             // ---------------------------
             // 2nd phase: broadcast object
             // ---------------------------
-            Debug.Assert(Size > 0);
             if(buffer == null) {
                 buffer = new byte[Size];
             }
 
-            unsafe {
-                fixed(byte* pBuffer = buffer) {
-                    csMPI.Raw.Bcast((IntPtr)pBuffer, Size, csMPI.Raw._DATATYPE.BYTE, root, comm);
+            if(Size > 0) {
+                unsafe {
+                    fixed(byte* pBuffer = buffer) {
+                        csMPI.Raw.Bcast((IntPtr)pBuffer, Size, csMPI.Raw._DATATYPE.BYTE, root, comm);
+                    }
                 }
             }
 
             if(MyRank == root) {
                 return o;
             } else {
-                return DeserializeObject<T>(buffer);
+                if(Size > 0)
+                    return DeserializeObject<T>(buffer);
+                else
+                    return default(T);
             }
             
         }
