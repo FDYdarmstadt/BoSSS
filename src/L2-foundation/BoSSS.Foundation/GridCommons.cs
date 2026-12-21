@@ -43,7 +43,7 @@ namespace BoSSS.Foundation.Grid.Classic {
     /// </summary>
     [Serializable]
     [DataContract]
-    public partial class GridCommons : IGridInfo, ICloneable, IGrid {
+    public partial class GridCommons : IGridInfo, ICloneable, IGrid, MessagePack.IMessagePackSerializationCallbackReceiver {
 
 
         static ILog Logger = LogManager.GetLogger(typeof(GridCommons));
@@ -618,6 +618,14 @@ namespace BoSSS.Foundation.Grid.Classic {
         [OnDeserialized]
         private void AfterDeserialisation(StreamingContext context) {
             Init_GridSimplices();
+        }
+
+        void MessagePack.IMessagePackSerializationCallbackReceiver.OnBeforeSerialize() {
+            OnSerializing(default);
+        }
+
+        void MessagePack.IMessagePackSerializationCallbackReceiver.OnAfterDeserialize() {
+            AfterDeserialisation(default);
         }
 
         /// <summary>

@@ -56,8 +56,8 @@ namespace ilPSP {
 
         /// <summary>
         /// Only for debugging: block until a debugger is attached;
-        /// This is an alternative to `Dbugger.Launch()`, 
-        /// mainly inteded for Linux, where `Dbugger.Launch()` does not work (it does nothing).
+        /// This is an alternative to `Debugger.Launch()`, 
+        /// mainly intended for Linux, where `Debugger.Launch()` does not work (it does nothing).
         /// </summary>
         public static void WaitForDebugger() {
             if(System.Diagnostics.Debugger.IsAttached)

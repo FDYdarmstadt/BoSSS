@@ -269,6 +269,15 @@ namespace ilPSP.Utils {
         internal static readonly MessagePackSerializerOptions SerializationOptions =
             MessagePackSerializerOptions.Standard.WithResolver(new MessengerResolver());
 
+        /// <summary>
+        /// Makes the object serialization of MPIBroadcast/MPIGatherO/MPIAllGatherO
+        /// (layer 1.1, which cannot see this class) use the same options as the messenger.
+        /// </summary>
+        [System.Runtime.CompilerServices.ModuleInitializer]
+        internal static void InitMPIWrapperSerialization() {
+            MPI.Wrappers.MPIExtensions.MsgPackOptions = SerializationOptions;
+        }
+
         sealed class MessengerResolver : IFormatterResolver {
             public IMessagePackFormatter<T> GetFormatter<T>() {
                 return FormatterCache<T>.Formatter;
@@ -360,8 +369,7 @@ namespace ilPSP.Utils {
         object DeserializeObject(byte[] data, int serializedLength) {
             // Receive buffers can be reused for a smaller subsequent message.
             // Pass only the bytes received this time, excluding stale trailing data.
-            return MessagePackSerializer.Deserialize<object>(
-                new ReadOnlyMemory<byte>(data, 0, serializedLength), SerializationOptions);
+            return MessagePackSerializer.Deserialize<object>(new ReadOnlyMemory<byte>(data, 0, serializedLength), SerializationOptions);
         }
 
 

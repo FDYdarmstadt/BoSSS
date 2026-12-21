@@ -34,6 +34,10 @@ namespace BoSSS.Foundation.IO {
     [DataContract]
     public partial class SessionInfo : ISessionInfo {
 
+        // Used by serializers; the deserialization callback restores transient state.
+        private SessionInfo() {
+        }
+
         /// <summary>
         /// Creates a new instance of SessionInfo.
         /// </summary>
