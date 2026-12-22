@@ -214,7 +214,7 @@ namespace BoSSS.Solution.Statistic {
                         plt.SaveToSVG($"Convergence-{DateNtime}.svg");
                         plt.SaveToTextFile($"Convergence-{DateNtime}.json");
                         // LaTeX output (requires gnuplot and pdflatex); the directory is created automatically
-                        plt.PlotLatex().WriteMinimalCompileableExample(Path.Combine($"Convergence-{DateNtime}", "plot.tex"), PerformLatexCompilation: false);
+                        plt.SaveLaTeX(Path.Combine($"Convergence-{DateNtime}", "plot.tex"), WriteMinimalExample: true, PerformLatexCompilation: false);
                     } catch(Exception e) {
                         Console.Error.WriteLine("during saving plots: " + e);
                     }

@@ -307,43 +307,46 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="Options">Options for gnuplot cairolatex terminal</param>
         /// <param name="xSize">Horizontal size in centimeters</param>
         /// <param name="ySize">Vertical size in centimeters</param>
+        /// <param name="PerformLatexCompilation">
+        /// Only relevant if <paramref name="WriteMinimalExample"/> is true: if false, the minimal example is written, but not compiled.
+        /// </param>
         static public LatexContainer SaveLaTeX(this Plot2Ddata plot, string TexInputFilePath, bool WriteMinimalExample = false,
-            string Options = " pdf  ", double xSize = 14, double ySize = 10.5) {
-            return SaveLaTeX(plot.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample);
+            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
+            return SaveLaTeX(plot.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
         }
 
         /// <summary>
-        /// Writes a 2D multi-plot into a LaTeX file, see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double)"/>.
+        /// Writes a 2D multi-plot into a LaTeX file, see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool)"/>.
         /// </summary>
         static public LatexContainer SaveLaTeX(this Plot2Ddata[,] plots, string TexInputFilePath, bool WriteMinimalExample = false,
-            string Options = " pdf  ", double xSize = 14, double ySize = 10.5) {
-            return SaveLaTeX(plots.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample);
+            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
+            return SaveLaTeX(plots.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
         }
 
         /// <summary>
         /// Writes a list of 2D plots, arranged according to <paramref name="layout"/>, into a LaTeX file, 
-        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double)"/>.
+        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool)"/>.
         /// </summary>
         static public LatexContainer SaveLaTeX(this IEnumerable<Plot2Ddata> plots, string TexInputFilePath, int[,] layout = null, bool WriteMinimalExample = false,
-            string Options = " pdf  ", double xSize = 14, double ySize = 10.5) {
-            return SaveLaTeX(plots.PlotLatex(layout, Options, xSize, ySize), TexInputFilePath, WriteMinimalExample);
+            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
+            return SaveLaTeX(plots.PlotLatex(layout, Options, xSize, ySize), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
         }
 
         /// <summary>
         /// Executes a pre-configured Gnuplot object and saves the result into a LaTeX file,
-        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double)"/>.
+        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool)"/>.
         /// </summary>
         static public LatexContainer SaveLaTeX(this Gnuplot gp, string TexInputFilePath, bool WriteMinimalExample = false,
-            string Options = " pdf  ", double xSize = 14, double ySize = 10.5) {
-            return SaveLaTeX(gp.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample);
+            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
+            return SaveLaTeX(gp.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
         }
 
-        static LatexContainer SaveLaTeX(LatexContainer lc, string TexInputFilePath, bool WriteMinimalExample) {
+        static LatexContainer SaveLaTeX(LatexContainer lc, string TexInputFilePath, bool WriteMinimalExample, bool PerformLatexCompilation) {
             lc.SaveTo(TexInputFilePath);
             if(WriteMinimalExample) {
                 string dir = Path.GetDirectoryName(Path.GetFullPath(TexInputFilePath));
                 string name = Path.GetFileNameWithoutExtension(TexInputFilePath);
-                lc.WriteMinimalCompileableExample(Path.Combine(dir, name + "_main.tex"), Path.GetFileName(TexInputFilePath));
+                lc.WriteMinimalCompileableExample(Path.Combine(dir, name + "_main.tex"), Path.GetFileName(TexInputFilePath), PerformLatexCompilation: PerformLatexCompilation);
             }
             return lc;
         }
