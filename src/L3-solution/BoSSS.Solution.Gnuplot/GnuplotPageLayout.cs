@@ -12,13 +12,13 @@ namespace BoSSS.Solution.Gnuplot  {
     public class GnuplotPageLayout {
 
         /// <summary>
-        /// In Cairolatex mode, the horizontal size in centimeters.
+        /// In LaTeX mode, the horizontal size in centimeters.
         /// </summary>
-        public double Cairolatex_xSizeCm = 14.0;
+        public double Latex_xSizeCm = 14.0;
 
         /// <summary>
-        /// In Cairolatex mode, the vertical size in centimeters.
+        /// In LaTeX mode, the vertical size in centimeters.
         /// </summary>
-        public double Cairolatex_ySizeCm = 10.5;
+        public double Latex_ySizeCm = 10.5;
     }
 }

@@ -76,6 +76,48 @@ namespace BoSSS.Solution.Gnuplot {
         StringWriter m_Commands = new StringWriter();
 
         /// <summary>
+        /// If true, user-defined strings (axis labels, titles, curve names) are not written
+        /// directly into the gnuplot script, but replaced by unique placeholders;
+        /// used for the LaTeX output (<see cref="GnuplotExtensions.PlotLatex(Gnuplot, string, double, double)"/>).
+        /// Must be set before the strings are passed to this object (e.g. before <see cref="Plot2Ddata.ToGnuplot(Gnuplot)"/>).
+        /// </summary>
+        public bool LatexMode {
+            get {
+                return LatexStrings != null;
+            }
+            set {
+                if(value && LatexStrings == null)
+                    LatexStrings = new LatexStringRegistry();
+                else if(!value)
+                    LatexStrings = null;
+            }
+        }
+
+        /// <summary>
+        /// Registry of the user strings which were replaced by placeholders; `null` if <see cref="LatexMode"/> is off.
+        /// </summary>
+        internal LatexStringRegistry LatexStrings {
+            get;
+            private set;
+        }
+
+        /// <summary>
+        /// Settings which persist in the gnuplot script and were changed by <see cref="Plot2Ddata.ToGnuplot(Gnuplot)"/>
+        /// (and thus need to be reset for a subsequent subplot).
+        /// </summary>
+        internal readonly HashSet<string> ChangedSettings = new HashSet<string>();
+
+        /// <summary>
+        /// Passes through <paramref name="s"/> (and `null`) unchanged, unless <see cref="LatexMode"/> is on;
+        /// then a placeholder is returned.
+        /// </summary>
+        string UserString(string s) {
+            if(s == null || LatexStrings == null)
+                return s;
+            return LatexStrings.Register(s);
+        }
+
+        /// <summary>
         /// constructor;
         /// </summary>
         /// <param name="AlternativeGnuplotPath">
@@ -733,7 +775,7 @@ namespace BoSSS.Solution.Gnuplot {
             using (StringWriter stringWriter = new StringWriter()) {
                 if ((title != null) && !title.Equals(String.Empty)) {
                     stringWriter.Write("title \"");
-                    stringWriter.Write(title);
+                    stringWriter.Write(UserString(title));
                     stringWriter.Write("\"");
                 } else {
                     stringWriter.Write(" notitle");
@@ -1091,7 +1133,7 @@ namespace BoSSS.Solution.Gnuplot {
             this.Cmd("set origin {0},{1}", XOrigin.ToStringDot(), YOrigin.ToStringDot());
 
             if (title != null) {
-                this.Cmd("set title \"{0}\"", title);
+                this.Cmd("set title \"{0}\"", UserString(title));
             }
         }
 
@@ -1115,7 +1157,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="label"></param>
         public void SetXLabel(string label) {
             if (label != null) {
-                Cmd("set xlabel \"" + label + "\"");
+                Cmd("set xlabel \"" + UserString(label) + "\"");
             } else {
                 Cmd("unset xlabel");
             }
@@ -1127,7 +1169,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="label"></param>
         public void SetX2Label(string label) {
             if (label != null) {
-                Cmd("set x2label \"" + label + "\"");
+                Cmd("set x2label \"" + UserString(label) + "\"");
             } else {
                 Cmd("unset x2label");
             }
@@ -1194,7 +1236,7 @@ namespace BoSSS.Solution.Gnuplot {
                     offset = "";
                 }
 
-                Cmd("set ylabel \"" + label + "\"" + offset);
+                Cmd("set ylabel \"" + UserString(label) + "\"" + offset);
             } else {
                 Cmd("unset ylabel");
             }
@@ -1215,7 +1257,7 @@ namespace BoSSS.Solution.Gnuplot {
                     offset = "";
                 }
 
-                Cmd("set y2label \"" + label + "\"" + offset);
+                Cmd("set y2label \"" + UserString(label) + "\"" + offset);
             } else {
                 Cmd("unset y2label");
             }
@@ -1257,7 +1299,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// </param>
         public void SetTitle(string title) {
             if (title != null) {
-                Cmd("set title \"{0}\"", title);
+                Cmd("set title \"{0}\"", UserString(title));
             } else {
                 Cmd("unset title ");
             }
@@ -1458,6 +1500,7 @@ namespace BoSSS.Solution.Gnuplot {
                 m_Commands.Dispose();
             this.m_Commands = new StringWriter();
             this.m_DeferredPlotCommands = new List<string>();
+            this.ChangedSettings.Clear();
             this.DeleteTemporaryFiles();
         }
 

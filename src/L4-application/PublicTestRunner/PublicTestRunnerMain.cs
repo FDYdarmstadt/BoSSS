@@ -105,6 +105,7 @@ namespace PublicTestRunner {
         /// </summary>
         public virtual Type[] FullTest => new Type[] {
                         typeof(ilPSP.MultidimensionalArray_Tests),
+                        typeof(BoSSS.Solution.Gnuplot.LatexTests),
                         typeof(BoSSS.Application.SipPoisson.SipPoissonMain),
                         typeof(AdvancedSolverTests.TestsMain),
                         typeof(BoSSS.Application.CDG_ProjectionTest.AllUpTest),
