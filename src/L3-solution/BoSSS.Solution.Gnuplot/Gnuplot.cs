@@ -102,6 +102,12 @@ namespace BoSSS.Solution.Gnuplot {
         }
 
         /// <summary>
+        /// Settings which persist in the gnuplot script and were changed by <see cref="Plot2Ddata.ToGnuplot(Gnuplot)"/>
+        /// (and thus need to be reset for a subsequent subplot).
+        /// </summary>
+        internal readonly HashSet<string> ChangedSettings = new HashSet<string>();
+
+        /// <summary>
         /// Passes through <paramref name="s"/> (and `null`) unchanged, unless <see cref="LatexMode"/> is on;
         /// then a placeholder is returned.
         /// </summary>
@@ -1494,6 +1500,7 @@ namespace BoSSS.Solution.Gnuplot {
                 m_Commands.Dispose();
             this.m_Commands = new StringWriter();
             this.m_DeferredPlotCommands = new List<string>();
+            this.ChangedSettings.Clear();
             this.DeleteTemporaryFiles();
         }
 

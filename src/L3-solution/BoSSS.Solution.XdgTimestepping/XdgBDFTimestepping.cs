@@ -1803,7 +1803,7 @@ namespace BoSSS.Solution.XdgTimestepping {
                         iCol++;
                         //var CL = kv.Value.ToGnuplot().PlotLatex(xSize: 14, ySize: 12);
                         //CL.WriteMinimalCompileableExample(Path.Combine(OutputDir, "plot_" + kv.Key + ".tex"), kv.Key + ".tex");
-                        //kv.Value.SavePgfplotsFile_WA(Path.Combine(OutputDir, kv.Key + ".tex");
+                        //kv.Value.SaveLaTeX(Path.Combine(OutputDir, kv.Key + ".tex"), backend: LatexBackend.PGFPlots);
                     }
 
                     multi.SaveToPNG("waterfall." + DateTime.Now.ToString("yyyyMMMdd_HHmmss") + ".png", 600*4, 600);

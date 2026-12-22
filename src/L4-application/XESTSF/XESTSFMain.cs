@@ -1,3 +1,4 @@
+using BoSSS.Solution.Gnuplot;
 using BoSSS.Foundation;
 using BoSSS.Foundation.Grid;
 using BoSSS.Foundation.Grid.Classic;
@@ -66,7 +67,7 @@ namespace XESTSF {
             p.RunSolverMode();
             p.ResNorms.SaveToTextFile("ResNorms.txt");
             p.GetResPlot().SaveTabular("ResNormsTab.txt",false);
-            p.GetResPlot().SavePgfplotsFile("ResNormsTab.txt");
+            p.GetResPlot().SaveLaTeX("ResNormsTab.tex", backend: LatexBackend.PGFPlots);
         }
         static void TestSpaceTimeSlabs() {
             BoSSS.Solution.Application.InitMPI();
@@ -105,7 +106,7 @@ namespace XESTSF {
 
             p.ResNorms.SaveToTextFile("ResNorms.txt");
             p.GetResPlot().SaveTabular("ResNormsTab.txt", false);
-            p.GetResPlot().SavePgfplotsFile("ResNormsTab.txt");
+            p.GetResPlot().SaveLaTeX("ResNormsTab.tex", backend: LatexBackend.PGFPlots);
         }
 
         protected override double RunSolverOneStep(int TimestepNo, double phystime, double dt) {

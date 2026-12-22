@@ -116,12 +116,20 @@ namespace BoSSS.Solution.Gnuplot {
         /// Options for gnuplot cairolatex terminal
         /// </param>
         /// <param name="plot"></param>
+        /// <param name="backend">
+        /// <see cref="LatexBackend.Gnuplot"/> (default) or <see cref="LatexBackend.PGFPlots"/> (see <see cref="ToPGFplot(Plot2Ddata, double, double)"/>); 
+        /// in the latter case, the gnuplot-specific <paramref name="Options"/> must not be specified.
+        /// Example: `plot.SaveLaTeX("figures/fig.tex", backend: LatexBackend.PGFPlots);`
+        /// </param>
         /// <returns>
         /// A memory-image of the LaTeX output.
         /// </returns>
         static public LatexContainer PlotLatex(this Plot2Ddata plot,
             string Options = " pdf  ",
-            double xSize = 14, double ySize = 10.5) {
+            double xSize = 14, double ySize = 10.5, LatexBackend backend = LatexBackend.Gnuplot) {
+
+            if(UsePGFplot(backend, Options))
+                return plot.ToPGFplot(xSize, ySize);
 
             using(var gp = plot.ToGnuplot(null, true)) {
                 return gp.PlotLatex(Options, xSize, ySize);
@@ -137,12 +145,20 @@ namespace BoSSS.Solution.Gnuplot {
         /// Options for gnuplot cairolatex terminal
         /// </param>
         /// <param name="plots"></param>
+        /// <param name="backend">
+        /// <see cref="LatexBackend.Gnuplot"/> (default) or <see cref="LatexBackend.PGFPlots"/> (see <see cref="ToPGFplot(Plot2Ddata, double, double)"/>); 
+        /// in the latter case, the gnuplot-specific <paramref name="Options"/> must not be specified.
+        /// Example: `plot.SaveLaTeX("figures/fig.tex", backend: LatexBackend.PGFPlots);`
+        /// </param>
         /// <returns>
         /// A memory-image of the LaTeX output.
         /// </returns>
         static public LatexContainer PlotLatex(this Plot2Ddata[,] plots,
             string Options = " pdf  ",
-            double xSize = 14, double ySize = 10.5) {
+            double xSize = 14, double ySize = 10.5, LatexBackend backend = LatexBackend.Gnuplot) {
+
+            if(UsePGFplot(backend, Options))
+                return plots.ToPGFplot(xSize, ySize);
 
             using(var gp = plots.ToGnuplot(null, true)) {
                 return gp.PlotLatex(Options, xSize, ySize);
@@ -159,12 +175,20 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="Options">
         /// Options for gnuplot cairolatex terminal
         /// </param>
+        /// <param name="backend">
+        /// <see cref="LatexBackend.Gnuplot"/> (default) or <see cref="LatexBackend.PGFPlots"/> (see <see cref="ToPGFplot(Plot2Ddata, double, double)"/>); 
+        /// in the latter case, the gnuplot-specific <paramref name="Options"/> must not be specified.
+        /// Example: `plot.SaveLaTeX("figures/fig.tex", backend: LatexBackend.PGFPlots);`
+        /// </param>
         /// <returns>
         /// A memory-image of the LaTeX output.
         /// </returns>
         static public LatexContainer PlotLatex(this IEnumerable<Plot2Ddata> plots, int[,] layout = null,
             string Options = " pdf  ",
-            double xSize = 14, double ySize = 10.5) {
+            double xSize = 14, double ySize = 10.5, LatexBackend backend = LatexBackend.Gnuplot) {
+
+            if(UsePGFplot(backend, Options))
+                return plots.ToPGFplot(layout, xSize, ySize);
 
             using(var gp = plots.ToGnuplot(layout, true)) {
                 return gp.PlotLatex(Options, xSize, ySize);
@@ -297,7 +321,7 @@ namespace BoSSS.Solution.Gnuplot {
 
         /// <summary>
         /// Writes a 2D plot into a LaTeX file (and the accompanying graphics/data files, see <see cref="LatexContainer.SaveTo(string)"/>);
-        /// shortcut for <see cref="PlotLatex(Plot2Ddata, string, double, double)"/> and <see cref="LatexContainer.SaveTo(string)"/>.
+        /// shortcut for <see cref="PlotLatex(Plot2Ddata, string, double, double, LatexBackend)"/> and <see cref="LatexContainer.SaveTo(string)"/>.
         /// </summary>
         /// <param name="plot">data to plot</param>
         /// <param name="TexInputFilePath">path of the `.tex`-file, e.g. `figures/fig.tex`; the directory is created if necessary.</param>
@@ -310,31 +334,36 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="PerformLatexCompilation">
         /// Only relevant if <paramref name="WriteMinimalExample"/> is true: if false, the minimal example is written, but not compiled.
         /// </param>
+        /// <param name="backend">
+        /// <see cref="LatexBackend.Gnuplot"/> (default) or <see cref="LatexBackend.PGFPlots"/>; 
+        /// with PGFPlots, only the `.tex`-file is written (no gnuplot required) and <paramref name="Options"/> must not be specified, e.g.
+        /// `plot.SaveLaTeX("figures/fig.tex", backend: LatexBackend.PGFPlots);`
+        /// </param>
         static public LatexContainer SaveLaTeX(this Plot2Ddata plot, string TexInputFilePath, bool WriteMinimalExample = false,
-            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
-            return SaveLaTeX(plot.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
+            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true, LatexBackend backend = LatexBackend.Gnuplot) {
+            return SaveLaTeX(plot.PlotLatex(Options, xSize, ySize, backend), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
         }
 
         /// <summary>
-        /// Writes a 2D multi-plot into a LaTeX file, see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool)"/>.
+        /// Writes a 2D multi-plot into a LaTeX file, see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool, LatexBackend)"/>.
         /// </summary>
         static public LatexContainer SaveLaTeX(this Plot2Ddata[,] plots, string TexInputFilePath, bool WriteMinimalExample = false,
-            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
-            return SaveLaTeX(plots.PlotLatex(Options, xSize, ySize), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
+            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true, LatexBackend backend = LatexBackend.Gnuplot) {
+            return SaveLaTeX(plots.PlotLatex(Options, xSize, ySize, backend), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
         }
 
         /// <summary>
         /// Writes a list of 2D plots, arranged according to <paramref name="layout"/>, into a LaTeX file, 
-        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool)"/>.
+        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool, LatexBackend)"/>.
         /// </summary>
         static public LatexContainer SaveLaTeX(this IEnumerable<Plot2Ddata> plots, string TexInputFilePath, int[,] layout = null, bool WriteMinimalExample = false,
-            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
-            return SaveLaTeX(plots.PlotLatex(layout, Options, xSize, ySize), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
+            string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true, LatexBackend backend = LatexBackend.Gnuplot) {
+            return SaveLaTeX(plots.PlotLatex(layout, Options, xSize, ySize, backend), TexInputFilePath, WriteMinimalExample, PerformLatexCompilation);
         }
 
         /// <summary>
         /// Executes a pre-configured Gnuplot object and saves the result into a LaTeX file,
-        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool)"/>.
+        /// see <see cref="SaveLaTeX(Plot2Ddata, string, bool, string, double, double, bool, LatexBackend)"/>.
         /// </summary>
         static public LatexContainer SaveLaTeX(this Gnuplot gp, string TexInputFilePath, bool WriteMinimalExample = false,
             string Options = " pdf  ", double xSize = 14, double ySize = 10.5, bool PerformLatexCompilation = true) {
@@ -349,6 +378,105 @@ namespace BoSSS.Solution.Gnuplot {
                 lc.WriteMinimalCompileableExample(Path.Combine(dir, name + "_main.tex"), Path.GetFileName(TexInputFilePath), PerformLatexCompilation: PerformLatexCompilation);
             }
             return lc;
+        }
+
+        const string DefaultGnuplotOptions = " pdf  ";
+
+        static bool UsePGFplot(LatexBackend backend, string Options) {
+            switch(backend) {
+                case LatexBackend.Gnuplot:
+                    return false;
+                case LatexBackend.PGFPlots:
+                    if(Options != null && Options != DefaultGnuplotOptions)
+                        throw new ArgumentException($"'Options' are options of the gnuplot cairolatex terminal ('{Options}') and cannot be used with the PGFPlots backend.");
+                    return true;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(backend), backend, "unknown LaTeX backend");
+            }
+        }
+
+        /// <summary>
+        /// Converts a plot directly into TikZ/PGFPlots source code; gnuplot is not used.
+        /// </summary>
+        /// <param name="plot">data to plot; not modified</param>
+        /// <param name="xSize">Width of the figure in centimeters; if <paramref name="xSize"/> or <paramref name="ySize"/> is negative, a default of 12.7cm x 8.89cm is used.</param>
+        /// <param name="ySize">Height of the figure in centimeters.</param>
+        /// <returns>
+        /// A <see cref="LatexContainer"/> (see <see cref="LatexContainer.SaveTo(string)"/>, <see cref="LatexContainer.Macros"/>); 
+        /// texts are represented by the same macros as for the gnuplot backend.
+        /// The including document requires the packages `tikz`, `pgfplots` (compat 1.16) and the TikZ library `plotmarks`.
+        /// </returns>
+        /// <remarks>
+        /// Mapping of the <see cref="Plot2Ddata"/> and <see cref="PlotFormat"/> settings (visual mappings are approximations of the gnuplot output):
+        /// - data: written as inline tables, in the given order; NaN and infinite values are kept (as `nan`/`inf`) and interrupt the line (`unbounded coords=jump`).
+        ///   Non-positive values on logarithmic axes are rejected.
+        /// - <see cref="Styles"/>: Lines, Points, LinesPoints; Dots (tiny marks); Impulses (`ycomb`); Steps (`const plot mark left`); 
+        ///   Boxes (`ybar`, all boxes of a series have the width of the smallest distance between abscissas; not on logarithmic x-axes); 
+        ///   Errorbars and Boxerrorbars are not supported.
+        /// - <see cref="LineColors"/>: the gnuplot colors; numeric values without name follow the gnuplot default color cycle.
+        /// - line width: `0.5pt` times <see cref="PlotFormat.LineWidth"/>; mark size: `2pt` times <see cref="PlotFormat.PointSize"/>;
+        ///   dash types and width are only applied to Lines and LinesPoints (as in gnuplot).
+        /// - ranges: as given; otherwise, chosen by PGFPlots (with secondary axes, <see cref="Plot2Ddata.EqualAxisScale"/> or <see cref="Plot2Ddata.LegendPosition"/>: 
+        ///   data range enlarged by 5%), i.e., not necessarily rounded to tick positions as gnuplot does.
+        /// - margins: `lmargin`, etc. are converted with 0.19cm (width) resp. 0.42cm (height) per character; negative values mean automatic.
+        /// - fonts: <see cref="Plot2Ddata.LabelFont"/> applies to the tick labels of logarithmic primary axes (as in gnuplot), 
+        ///   <see cref="Plot2Ddata.LabelTitleFont"/> to the primary axis labels, <see cref="Plot2Ddata.TitleFont"/>, <see cref="Plot2Ddata.LegendFont"/>.
+        /// - legend: alignment as in gnuplot (space for an outside legend is estimated); <see cref="Plot2Ddata.LegendPosition"/> is the upper right corner in data coordinates;
+        ///   <see cref="Plot2Ddata.LegendSwap"/>, <see cref="Plot2Ddata.LegendBox"/>, <see cref="Plot2Ddata.LegendHorizontal"/>, <see cref="Plot2Ddata.Legend_maxrows"/>.
+        /// - data far outside of an explicit axis range (more than 3 times the range), which TeX could not process: 
+        ///   the table contains additional, clipped drawing coordinates; the data columns are unchanged.
+        /// - no regression lines or slopes are added.
+        /// </remarks>
+        static public LatexContainer ToPGFplot(this Plot2Ddata plot, double xSize = 14, double ySize = 10.5) {
+            if(plot == null)
+                throw new ArgumentNullException(nameof(plot));
+            return PgfplotsWriter.Create(new Plot2Ddata[,] { { plot } }, xSize, ySize);
+        }
+
+        /// <summary>
+        /// Multi-plot (first index: row, second index: column, `null` entries are empty cells) as TikZ/PGFPlots source code,
+        /// see <see cref="ToPGFplot(Plot2Ddata, double, double)"/>.
+        /// </summary>
+        static public LatexContainer ToPGFplot(this Plot2Ddata[,] plots, double xSize = 14, double ySize = 10.5) {
+            return PgfplotsWriter.Create(plots, xSize, ySize);
+        }
+
+        /// <summary>
+        /// Multi-plot as TikZ/PGFPlots source code, see <see cref="ToPGFplot(Plot2Ddata, double, double)"/>.
+        /// </summary>
+        /// <param name="plots">a list of plots</param>
+        /// <param name="layout">
+        /// see <see cref="ToGnuplot(IEnumerable{Plot2Ddata}, int[,])"/>; indices out of range (e.g. -1) denote empty cells; 
+        /// every plot in <paramref name="plots"/> must be referenced. If null, all plots are arranged in one column.
+        /// </param>
+        /// <param name="xSize">Width of the figure in centimeters</param>
+        /// <param name="ySize">Height of the figure in centimeters</param>
+        static public LatexContainer ToPGFplot(this IEnumerable<Plot2Ddata> plots, int[,] layout = null, double xSize = 14, double ySize = 10.5) {
+            if(plots == null)
+                throw new ArgumentNullException(nameof(plots));
+            var list = plots.ToArray();
+            if(list.Any(p => p == null))
+                throw new ArgumentException("The list of plots contains null entries.");
+            if(layout == null) {
+                layout = new int[list.Length, 1];
+                for(int i = 0; i < list.Length; i++)
+                    layout[i, 0] = i;
+            }
+
+            var cells = new Plot2Ddata[layout.GetLength(0), layout.GetLength(1)];
+            var used = new bool[list.Length];
+            for(int i = 0; i < cells.GetLength(0); i++) {
+                for(int j = 0; j < cells.GetLength(1); j++) {
+                    int e = layout[i, j];
+                    if(e >= 0 && e < list.Length) {
+                        cells[i, j] = list[e];
+                        used[e] = true;
+                    }
+                }
+            }
+            if(used.Contains(false))
+                throw new ArgumentException($"The layout does not contain plot #{Array.IndexOf(used, false)}; every plot must be referenced.");
+            return PgfplotsWriter.Create(cells, xSize, ySize);
         }
 
         /// <summary>

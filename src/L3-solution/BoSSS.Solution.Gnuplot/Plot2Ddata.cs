@@ -20,6 +20,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Newtonsoft.Json;
 using BoSSS.Platform;
 using BoSSS.Solution.Gnuplot;
 using ilPSP;
@@ -478,18 +479,68 @@ namespace BoSSS.Solution.Gnuplot {
         public double? bmargin = null;
 
         /// <summary>
-        /// Additional gnuplot commands
+        /// Tick marks on the primary x-axis; independent of the numbers (<see cref="ShowXtics"/>).
         /// </summary>
         [DataMember]
-        public string[] GnuplotCommandsB4Plotting;
-
+        public bool ShowXticMarks = true;
 
         /// <summary>
-        /// Appends <paramref name="cmd"/> to <see cref="GnuplotCommandsB4Plotting"/>
+        /// Tick marks on the secondary x-axis; independent of the numbers (<see cref="ShowX2tics"/>).
         /// </summary>
-        public void AddGnuplotCommand(string cmd) {
-            Array.Resize(ref GnuplotCommandsB4Plotting, (GnuplotCommandsB4Plotting?.Length ?? 0) + 1);
-            GnuplotCommandsB4Plotting[GnuplotCommandsB4Plotting.Length - 1] = cmd;
+        [DataMember]
+        public bool ShowX2ticMarks = true;
+
+        /// <summary>
+        /// Tick marks on the primary y-axis; independent of the numbers (<see cref="ShowYtics"/>).
+        /// </summary>
+        [DataMember]
+        public bool ShowYticMarks = true;
+
+        /// <summary>
+        /// Tick marks on the secondary y-axis; independent of the numbers (<see cref="ShowY2tics"/>).
+        /// </summary>
+        [DataMember]
+        public bool ShowY2ticMarks = true;
+
+        /// <summary>
+        /// If true, one data unit on the primary x-axis has the same physical length as one data unit on the primary y-axis
+        /// (e.g. to plot shapes without distortion); the axis box is shrunk accordingly.
+        /// This cannot be combined with logarithmic or secondary axes (data on x2/y2, or any x2/y2 setting); 
+        /// such combinations are rejected with an exception when plotting.
+        /// </summary>
+        [DataMember]
+        public bool EqualAxisScale = false;
+
+        /// <summary>
+        /// Throws an exception if <see cref="EqualAxisScale"/> is set, but cannot be satisfied.
+        /// </summary>
+        internal void CheckEqualAxisScale() {
+            if(!EqualAxisScale)
+                return;
+            if(LogX || LogY)
+                throw new NotSupportedException("Plot2Ddata.EqualAxisScale cannot be combined with logarithmic axes (LogX, LogY).");
+            if(LogX2 || LogY2 || ShowX2tics || ShowY2tics || X2label != null || Y2label != null
+                || X2rangeMin != null || X2rangeMax != null || Y2rangeMin != null || Y2rangeMax != null
+                || (dataGroups != null && dataGroups.Any(g => g != null && (g.UseX2 || g.UseY2))))
+                throw new NotSupportedException("Plot2Ddata.EqualAxisScale cannot be combined with secondary (x2/y2) axes.");
+        }
+
+        /// <summary>
+        /// Former versions could store raw gnuplot commands (`GnuplotCommandsB4Plotting`); 
+        /// objects which contain such commands cannot be loaded anymore, 
+        /// since silently discarding them would change the plot.
+        /// </summary>
+        [DataMember(Name = "GnuplotCommandsB4Plotting", EmitDefaultValue = false)]
+        [JsonProperty("GnuplotCommandsB4Plotting", NullValueHandling = NullValueHandling.Ignore)]
+        private string[] RemovedGnuplotCommands {
+            get {
+                return null;
+            }
+            set {
+                if(value != null && value.Any(s => !string.IsNullOrWhiteSpace(s)))
+                    throw new NotSupportedException("The stored Plot2Ddata object contains raw gnuplot commands (GnuplotCommandsB4Plotting), which are not supported anymore; "
+                        + "replace them by Plot2Ddata settings (e.g. EqualAxisScale, ShowXticMarks): " + string.Join("; ", value));
+            }
         }
 
 
@@ -778,6 +829,11 @@ namespace BoSSS.Solution.Gnuplot {
             result.ShowYtics = this.ShowYtics || other.ShowYtics;
             result.ShowX2tics = this.ShowX2tics || other.ShowX2tics;
             result.ShowY2tics = this.ShowY2tics || other.ShowY2tics;
+            result.ShowXticMarks = this.ShowXticMarks || other.ShowXticMarks;
+            result.ShowYticMarks = this.ShowYticMarks || other.ShowYticMarks;
+            result.ShowX2ticMarks = this.ShowX2ticMarks || other.ShowX2ticMarks;
+            result.ShowY2ticMarks = this.ShowY2ticMarks || other.ShowY2ticMarks;
+            result.EqualAxisScale = this.EqualAxisScale || other.EqualAxisScale;
             return result;
         }
 
@@ -931,142 +987,6 @@ namespace BoSSS.Solution.Gnuplot {
         }
 
         /// <summary>
-        /// Saves pgfplots code to a file which can in turn be used to plot
-        /// the data represented by this data set
-        /// </summary>
-        /// <param name="path">
-        /// Path to the gnuplot file
-        /// </param>
-        public void SavePgfplotsFile(string path) {
-            using (StreamWriter s = new StreamWriter(path)) {
-                string axisdefinition;
-                if (LogX & !LogY) {
-                    axisdefinition = "logxaxis";
-                } else if (!LogX & LogY) {
-                    axisdefinition = "logyaxis";
-                } else if (LogX && LogY) {
-                    axisdefinition = "loglogaxis";
-                } else {
-                    axisdefinition = "axis";
-                }
-
-                char RegressionCounter = 'a';
-
-                s.Write(@"
-%% Uncomment these lines to test the raw output.
-%% The packages below are mandatory.
-%\documentclass{scrartcl} 
-%\usepackage{tikz} 
-%\usepackage{pgfplots} 
-%   \pgfplotsset{compat=1.3}
-%\usepackage{pgfplotstable}
-
-%\begin{document} 
-%\begin{figure} 
-%\centering ");
-                s.WriteLine(@"\begin{tikzpicture}");
-                s.WriteLine("\\begin{{{0}}}", axisdefinition);
-                s.WriteLine(@"[legend style={at={(1.1,0.95)},anchor=north west,fill=none,draw=none,nodes=right}]");
-                foreach (var group in dataGroups) {
-                    //Write raw data points
-                    s.WriteLine(@"\addplot[only marks] table{");
-                    for (int i = 0; i < group.Abscissas.Length; i++) {
-                        s.Write(group.Abscissas[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                        s.Write("\t");
-                        s.Write(group.Values[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                        s.Write("\n");
-                    }
-                    s.WriteLine(@"};");
-                    s.WriteLine("\\addlegendentry{{Group:{0}}};", group.Name);
-                    //Write regression line
-                    s.WriteLine(@"\addplot[mark=none, solid] table[x=X,y={create col/linear regression={y=Y}}]{");
-                    s.WriteLine("X \t Y");
-                    for (int i = 0; i < group.Abscissas.Length; i++) {
-                        s.Write(group.Abscissas[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                        s.Write("\t");
-                        s.Write(group.Values[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                        s.Write("\n");
-                    }
-                    s.WriteLine(@"};");
-                    //add legend entry for slope of regression line
-                    s.Write("\\makeatletter \n \\global\\let\\slope{0} = \\pgfplotstableregressiona \n	\\addlegendentry{{slope: $\\pgfmathprintnumber{{\\slope{0}}}$}}; \\makeatother", RegressionCounter);
-                    s.Write("\n");
-                    RegressionCounter++; //go to next letter
-                }
-                s.WriteLine("\\end{{{0}}}", axisdefinition);
-                s.WriteLine(@"\end{tikzpicture}");
-                s.Write(@"%\end{figure} 
-%\end{document}
-");
-                s.Close(); 
-            }
-        }
-
-        /// <summary>
-        /// Saves pgfplots code to a file which can in turn be used to plot
-        /// the data represented by this data set, special formatting for Waterfall Analysis! You crazy guy ...
-        /// </summary>
-        /// <param name="path">
-        /// Path to the gnuplot file
-        /// </param>
-        public void SavePgfplotsFile_WA(string path) {
-            using (StreamWriter s = new StreamWriter(path)) {
-                string axisdefinition;
-                axisdefinition = "axis";
-
-                //char RegressionCounter = 'a';
-
-                s.Write(@"
-%% Uncomment these lines to test the raw output.
-%% The packages below are mandatory.
-%\documentclass{scrartcl} 
-%\usepackage{tikz} 
-%\usepackage{pgfplots} 
-%   \pgfplotsset{compat=1.3}
-%\usepackage{pgfplotstable}
-
-%\begin{document} 
-%\begin{figure} 
-%\centering ");
-                s.WriteLine(@"\begin{tikzpicture}");
-                s.WriteLine("\\begin{{{0}}}", axisdefinition);
-                s.WriteLine(@"[ymode=log, legend style={at={(1.1,0.95)},anchor=north west,fill=none,draw=none,nodes=right}]");
-                foreach (var group in dataGroups) {
-                    //Write raw data points
-                    s.WriteLine(@"\addplot[no marks] table{");
-                    for (int i = 0; i < group.Abscissas.Length; i++) {
-                        s.Write(group.Abscissas[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                        s.Write("\t");
-                        s.Write(group.Values[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                        s.Write("\n");
-                    }
-                    s.WriteLine(@"};");
-                    s.WriteLine("\\addlegendentry{{Group:{0}}};", group.Name);
-                    ////Write regression line
-                    //s.WriteLine(@"\addplot[mark=none, solid] table[x=X,y={create col/linear regression={y=Y}}]{");
-                    //s.WriteLine("X \t Y");
-                    //for (int i = 0; i < group.Abscissas.Length; i++) {
-                    //    s.Write(group.Abscissas[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                    //    s.Write("\t");
-                    //    s.Write(group.Values[i].ToString("E16", NumberFormatInfo.InvariantInfo));
-                    //    s.Write("\n");
-                    //}
-                    //s.WriteLine(@"};");
-                    ////add legend entry for slope of regression line
-                    //s.Write("\\makeatletter \n \\global\\let\\slope{0} = \\pgfplotstableregressiona \n	\\addlegendentry{{slope: $\\pgfmathprintnumber{{\\slope{0}}}$}}; \\makeatother", RegressionCounter);
-                    //s.Write("\n");
-                    //RegressionCounter++; //go to next letter
-                }
-                s.WriteLine("\\end{{{0}}}", axisdefinition);
-                s.WriteLine(@"\end{tikzpicture}");
-                s.Write(@"%\end{figure} 
-%\end{document}
-");
-                s.Close();
-            }
-        }
-
-        /// <summary>
         /// See <see cref="ToString(bool)"/>
         /// </summary>
         /// <returns></returns>
@@ -1153,6 +1073,7 @@ namespace BoSSS.Solution.Gnuplot {
             MySwap(ref this.YrangeMax, ref this.Y2rangeMax);
             MySwap(ref this.LogY, ref this.LogY2);
             MySwap(ref this.ShowYtics, ref this.ShowY2tics);
+            MySwap(ref this.ShowYticMarks, ref this.ShowY2ticMarks);
 
             foreach (var xy in this.dataGroups) {
                 xy.UseY2 = !xy.UseY2;
@@ -1168,6 +1089,7 @@ namespace BoSSS.Solution.Gnuplot {
             MySwap(ref this.XrangeMax, ref this.X2rangeMax);
             MySwap(ref this.LogX, ref this.LogX2);
             MySwap(ref this.ShowXtics, ref this.ShowX2tics);
+            MySwap(ref this.ShowXticMarks, ref this.ShowX2ticMarks);
 
             foreach (var xy in this.dataGroups) {
                 xy.UseX2 = !xy.UseX2;
@@ -1180,6 +1102,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// </summary>
         public void ToGnuplot(Gnuplot gp) {
             //gp.Cmd($"set terminal enhanced font \"Helvetica, 30\" ");
+            CheckEqualAxisScale();
 
             // =======
             // margins
@@ -1424,18 +1347,37 @@ namespace BoSSS.Solution.Gnuplot {
                 }
             }
 
-            // ===================
-            // additional commands 
-            // ===================
+            // ===============================
+            // tick marks and equal axis scale
+            // ===============================
             {
-                if(this.GnuplotCommandsB4Plotting != null) {
-                    foreach(var s in this.GnuplotCommandsB4Plotting) {
-                        if (!s.IsEmptyOrWhite())
-                            gp.Cmd(s);
+                // gnuplot settings persist within a multiplot; so, reset only what was changed by a previous plot on the same object
+                foreach(var (axis, marks, labels) in new[] {
+                    ("x", this.ShowXticMarks, this.ShowXtics), ("y", this.ShowYticMarks, this.ShowYtics),
+                    ("x2", this.ShowX2ticMarks, this.ShowX2tics), ("y2", this.ShowY2ticMarks, this.ShowY2tics) }) {
+                    if(!marks) {
+                        gp.Cmd($"set {axis}tics scale 0,0");
+                        gp.ChangedSettings.Add(axis + "marks");
+                    } else if(gp.ChangedSettings.Remove(axis + "marks")) {
+                        gp.Cmd($"set {axis}tics scale default");
+                    }
+
+                    if(!labels) {
+                        gp.ChangedSettings.Add(axis + "labels");
+                    } else if(gp.ChangedSettings.Remove(axis + "labels")) {
+                        bool log = axis switch { "x" => this.LogX, "y" => this.LogY, "x2" => this.LogX2, _ => this.LogY2 };
+                        if(!log)
+                            gp.Cmd($"set format {axis} \"% h\"");
                     }
                 }
+
+                if(this.EqualAxisScale) {
+                    gp.Cmd("set size ratio -1");
+                    gp.ChangedSettings.Add("ratio");
+                } else if(gp.ChangedSettings.Remove("ratio")) {
+                    gp.Cmd("set size noratio");
+                }
             }
-                
 
             // =================
             // finally, plotting

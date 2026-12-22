@@ -9,8 +9,25 @@ using System.Text;
 namespace BoSSS.Solution.Gnuplot {
 
     /// <summary>
-    /// Memory-image of the LaTeX output of gnuplot (internally, the gnuplot terminal `cairolatex` is used);
-    /// created by `PlotLatex(...)`, see <see cref="GnuplotExtensions"/>.
+    /// Selects how the LaTeX output of a <see cref="Plot2Ddata"/> is generated.
+    /// </summary>
+    public enum LatexBackend {
+
+        /// <summary>
+        /// gnuplot, terminal `cairolatex` (default): a `.tex`-file with the texts and a `.pdf`/`.eps`-file with the graphics
+        /// </summary>
+        Gnuplot = 0,
+
+        /// <summary>
+        /// Editable TikZ/PGFPlots source code, generated without gnuplot, see <see cref="GnuplotExtensions.ToPGFplot(Plot2Ddata, double, double)"/>
+        /// </summary>
+        PGFPlots = 1
+    }
+
+    /// <summary>
+    /// Memory-image of the LaTeX output of a plot; either from gnuplot (internally, the gnuplot terminal `cairolatex` is used)
+    /// or PGFPlots source code (<see cref="Backend"/>);
+    /// created by `PlotLatex(...)` or `ToPGFplot(...)`, see <see cref="GnuplotExtensions"/>.
     /// </summary>
     /// <remarks>
     /// All user-defined strings (labels, titles, curve names) are not written directly into the LaTeX code, 
@@ -20,6 +37,11 @@ namespace BoSSS.Solution.Gnuplot {
     /// </remarks>
     [Serializable]
     public class LatexContainer {
+
+        /// <summary>
+        /// The backend which created this object; for <see cref="LatexBackend.PGFPlots"/>, only <see cref="LatexCode"/> and <see cref="Macros"/> are used.
+        /// </summary>
+        public LatexBackend Backend = LatexBackend.Gnuplot;
 
         /// <summary>
         /// Content of data files used in <see cref="GnuplotScript"/>.
@@ -80,6 +102,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// `\input{...}`-command in LaTeX, e.g. `C:\Users\someone\grafik.tex`.
         /// Besides this file, 
         /// the gnuplot script (`.gp`), the data files (`_data_&lt;i>.csv`) and the graphics (`.pdf` or `.eps`) are written to the same directory.
+        /// For <see cref="LatexBackend.PGFPlots"/>, only this file is written (the data is contained in it).
         /// </param>
         public void SaveTo(string TexInputFilePath) {
             if(!TexInputFilePath.EndsWith(".tex"))
@@ -87,6 +110,10 @@ namespace BoSSS.Solution.Gnuplot {
 
             string OutDir = Path.GetDirectoryName(Path.GetFullPath(TexInputFilePath));
             Directory.CreateDirectory(OutDir);
+            if(Backend == LatexBackend.PGFPlots) {
+                File.WriteAllText(TexInputFilePath, MacroDefinitions() + this.LatexCode);
+                return;
+            }
             string name = Path.GetFileNameWithoutExtension(TexInputFilePath);
             string tempName = Path.GetFileNameWithoutExtension(this.GraphicsFilename);
             string graphicsExt = Path.GetExtension(this.GraphicsFilename);
@@ -115,7 +142,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// </summary>
         public bool PdfLatex {
             get {
-                return this.GraphicsFilename.ToLowerInvariant().EndsWith(".pdf");
+                return Backend == LatexBackend.PGFPlots || this.GraphicsFilename.ToLowerInvariant().EndsWith(".pdf");
             }
         }
 
@@ -154,6 +181,13 @@ namespace BoSSS.Solution.Gnuplot {
 
                 stw.WriteLine(@"\documentclass{article}");
                 stw.WriteLine(@"\usepackage[T1]{fontenc}");
+
+                if(Backend == LatexBackend.PGFPlots) {
+                    stw.WriteLine(@"\usepackage{tikz}");
+                    stw.WriteLine(@"\usepackage{pgfplots}");
+                    stw.WriteLine(@"\usetikzlibrary{plotmarks}");
+                    stw.WriteLine(@"\pgfplotsset{compat=" + PgfplotsWriter.Compat + "}");
+                }
 
                 if(!this.PdfLatex)
                     stw.WriteLine(@"\usepackage[dvips]{graphicx}");
