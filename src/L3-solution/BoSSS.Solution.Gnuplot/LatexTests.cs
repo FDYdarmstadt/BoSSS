@@ -9,7 +9,7 @@ namespace BoSSS.Solution.Gnuplot {
 
     /// <summary>
     /// Tests of the LaTeX output (<see cref="LatexContainer"/>, `PlotLatex`, `SaveLaTeX`);
-    /// requires `gnuplot` in the PATH; `pdflatex` is only required (and LaTeX compilation is only performed)
+    /// requires `gnuplot`, found by <see cref="Gnuplot.GetGnuplotPath"/> (i.e., in the PATH or, on Windows, in the BoSSS installation); `pdflatex` is only required (and LaTeX compilation is only performed)
     /// if the environment variable `LATEXTESTS_COMPILE` is defined, non-empty and non-zero (see <see cref="CompileLatex"/>);
     /// this is the case in the GitLab job `GnuplotLatexChecking`, but not on the cluster nodes (`runjobmanager`).
     /// All output files (`.tex`, `.gp`, `.csv`, `.pdf`, `.log`) are written to the folder <see cref="OutputRoot"/>,
@@ -74,8 +74,16 @@ namespace BoSSS.Solution.Gnuplot {
         /// </summary>
         [OneTimeSetUp]
         public static void CheckTools() {
-            if(!ToolAvailable("gnuplot", "--version", out string o1))
-                Assert.Fail("Unable to run 'gnuplot --version' (gnuplot must be installed and in the PATH): " + o1);
+            // same lookup as used for plotting: on Windows, the gnuplot shipped with BoSSS need not be in the PATH
+            string gnuplot;
+            try {
+                gnuplot = Gnuplot.GetGnuplotPath();
+            } catch(Exception e) {
+                Assert.Fail("Unable to find gnuplot (must be in the PATH or, on Windows, in the BoSSS installation): " + e.Message);
+                return;
+            }
+            if(!ToolAvailable(gnuplot, "--version", out string o1))
+                Assert.Fail($"Unable to run '{gnuplot} --version': {o1}");
             Console.WriteLine("Found " + o1.Trim());
             if(CompileLatex && !ToolAvailable("pdflatex", "--version", out string o2))
                 Assert.Fail("Unable to run 'pdflatex --version' (a LaTeX installation must be in the PATH): " + o2);
