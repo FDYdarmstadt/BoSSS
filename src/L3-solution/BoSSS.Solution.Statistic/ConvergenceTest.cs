@@ -4,6 +4,7 @@ using BoSSS.Solution.Gnuplot;
 using ilPSP;
 using NUnit.Framework;
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -212,7 +213,8 @@ namespace BoSSS.Solution.Statistic {
                         string DateNtime = DateTime.Now.ToString("yyyyMMMdd_HHmmss");
                         plt.SaveToSVG($"Convergence-{DateNtime}.svg");
                         plt.SaveToTextFile($"Convergence-{DateNtime}.json");
-                        //  plt.PlotCairolatex().WriteMinimalCompileableExample(Path.Combine($"Convergence-{DateNtime}", "plot")
+                        // LaTeX output (requires gnuplot and pdflatex); the directory is created automatically
+                        plt.PlotLatex().WriteMinimalCompileableExample(Path.Combine($"Convergence-{DateNtime}", "plot.tex"));
                     } catch (Exception e) {
                         Console.Error.WriteLine("during saving plots: " + e);
                     }

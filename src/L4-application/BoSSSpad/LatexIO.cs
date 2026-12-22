@@ -573,13 +573,13 @@ namespace BoSSS.Application.BoSSSpad {
                 // write result / out-file
                 // ------------------------------------
 
-                if (Entry.Result is CairolatexContainer) {
+                if (Entry.Result is LatexContainer) {
                     // graphical output
-                    var CairoHack = (CairolatexContainer)Entry.Result;
-                    //File.WriteAllText(Path.Combine(OutDir, "out" + iEntry + ".tex"), CairoHack.LatexCode);
+                    var LatexHack = (LatexContainer)Entry.Result;
+                    //File.WriteAllText(Path.Combine(OutDir, "out" + iEntry + ".tex"), LatexHack.LatexCode);
                     File.WriteAllText(Path.Combine(OutDir, "empty" + iEntry + ".txt"), "");
-                    //File.WriteAllBytes(Path.Combine(OutDir, CairoHack.GraphicsFilename), CairoHack.GraphicsData);
-                    CairoHack.SaveTo(Path.Combine(OutDir, "out" + iEntry + ".tex"));
+                    //File.WriteAllBytes(Path.Combine(OutDir, LatexHack.GraphicsFilename), LatexHack.GraphicsData);
+                    LatexHack.SaveTo(Path.Combine(OutDir, "out" + iEntry + ".tex"));
                 }
                 else {
                     if (Entry.InterpreterTextOutput.IsEmptyOrWhite()) {

@@ -37,10 +37,10 @@ namespace BoSSS.Application.BoSSSpad {
         GIF = 0,
 
         /// <summary>
-        /// <see cref="GnuplotExtensions.PlotCairolatex(Gnuplot, string, double, double)"/>,
+        /// <see cref="BoSSS.Solution.Gnuplot.GnuplotExtensions.PlotLatex(Gnuplot, string, double, double)"/>,
         /// used for LaTeX output
         /// </summary>
-        CairoLatex = 1,
+        Latex = 1,
 
         /// <summary>
         /// <see cref="GnuplotExtensions.PlotSVG"/>,
@@ -101,8 +101,8 @@ namespace BoSSS.Application.BoSSSpad {
         /// </summary>
         public static object PlotNow(this Gnuplot gp) {
             
-            if (PlotMode == PlotNowMode.CairoLatex) {
-                return gp.PlotCairolatex();
+            if (PlotMode == PlotNowMode.Latex) {
+                return gp.PlotLatex();
             } else if(PlotMode == PlotNowMode.GIF) {
                 throw new NotImplementedException("Is this still used by anyone?");
                 //return gp.PlotGIF();
@@ -139,9 +139,9 @@ namespace BoSSS.Application.BoSSSpad {
         /// Gnuplot plotting (multiplot), automatic choice of gnuplot driver depending on
         /// the current value of <see cref="PlotMode"/>.
         /// </summary>
-        public static object PlotNow(this CairolatexContainer cl) {
+        public static object PlotNow(this LatexContainer cl) {
 
-            if (PlotMode == PlotNowMode.CairoLatex) {
+            if (PlotMode == PlotNowMode.Latex) {
                 return cl;
             } else {
                 var svg = cl.PreviewSVG();

@@ -1801,7 +1801,7 @@ namespace BoSSS.Solution.XdgTimestepping {
                     foreach (var kv in plots) {
                         multi[0, iCol] = kv.Value;
                         iCol++;
-                        //var CL = kv.Value.ToGnuplot().PlotCairolatex(xSize: 14, ySize: 12);
+                        //var CL = kv.Value.ToGnuplot().PlotLatex(xSize: 14, ySize: 12);
                         //CL.WriteMinimalCompileableExample(Path.Combine(OutputDir, "plot_" + kv.Key + ".tex"), kv.Key + ".tex");
                         //kv.Value.SavePgfplotsFile_WA(Path.Combine(OutputDir, kv.Key + ".tex");
                     }

@@ -2,19 +2,24 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace BoSSS.Solution.Gnuplot {
-   
+
     /// <summary>
-    /// Memory-image of gnuplot cairolatex output.
+    /// Memory-image of the LaTeX output of gnuplot (internally, the gnuplot terminal `cairolatex` is used);
+    /// created by `PlotLatex(...)`, see <see cref="GnuplotExtensions"/>.
     /// </summary>
+    /// <remarks>
+    /// All user-defined strings (labels, titles, curve names) are not written directly into the LaTeX code, 
+    /// but are represented by macros (see <see cref="Macros"/>), e.g. the label `Time [s]` is represented by `\bpltTimeS`.
+    /// The generated `.tex`-file starts with a `\providecommand` for each macro, 
+    /// so a user can override any text by `\newcommand{\bpltTimeS}{Zeit}` before the `\input` of the generated file.
+    /// </remarks>
     [Serializable]
-    public class CairolatexContainer {
+    public class LatexContainer {
 
         /// <summary>
         /// Content of data files used in <see cref="GnuplotScript"/>.
@@ -47,18 +52,41 @@ namespace BoSSS.Solution.Gnuplot {
         public string GraphicsFilename;
 
         /// <summary>
+        /// LaTeX macros (key: name of the macro including the leading backslash, e.g. `\bpltTimeS`) 
+        /// which represent the user-defined strings (value: original text, e.g. `Time [s]`).
+        /// The original text is escaped when written to the `.tex`-file (<see cref="SaveTo(string)"/>),
+        /// unless it contains a `$` (then it is considered to be LaTeX/math code).
+        /// The values can be modified before saving.
+        /// </summary>
+        public Dictionary<string, string> Macros = new Dictionary<string, string>();
+
+        /// <summary>
+        /// The `\providecommand` definitions for <see cref="Macros"/>.
+        /// </summary>
+        public string MacroDefinitions() {
+            var sb = new StringBuilder();
+            foreach(var kv in Macros) {
+                sb.AppendLine("\\providecommand{" + kv.Key + "}{" + LatexStringRegistry.EscapeForLatex(kv.Value) + "}");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
         /// Saves the LaTeX-code and graphics data (<see cref="GraphicsData"/>) to a specific
-        /// file/directory.
+        /// file/directory; the directory is created if it does not exist.
         /// </summary>
         /// <param name="TexInputFilePath">
         /// Name and path of LaTeX-file, which can be imported into a main file via the 
         /// `\input{...}`-command in LaTeX, e.g. `C:\Users\someone\grafik.tex`.
+        /// Besides this file, 
+        /// the gnuplot script (`.gp`), the data files (`_data_&lt;i>.csv`) and the graphics (`.pdf` or `.eps`) are written to the same directory.
         /// </param>
         public void SaveTo(string TexInputFilePath) {
             if(!TexInputFilePath.EndsWith(".tex"))
                 throw new ArgumentException("Expecting name to end with '.tex'.");
 
-            string OutDir = Path.GetDirectoryName(TexInputFilePath);
+            string OutDir = Path.GetDirectoryName(Path.GetFullPath(TexInputFilePath));
+            Directory.CreateDirectory(OutDir);
             string name = Path.GetFileNameWithoutExtension(TexInputFilePath);
             string tempName = Path.GetFileNameWithoutExtension(this.GraphicsFilename);
             string graphicsExt = Path.GetExtension(this.GraphicsFilename);
@@ -77,7 +105,7 @@ namespace BoSSS.Solution.Gnuplot {
 
             File.WriteAllText(Path.Combine(OutDir, name + ".gp"), gpCode);
 
-            File.WriteAllText(TexInputFilePath, this.LatexCode.Replace(tempName, name));
+            File.WriteAllText(TexInputFilePath, MacroDefinitions() + this.LatexCode.Replace(tempName, name));
             File.WriteAllBytes(Path.Combine(OutDir, name + graphicsExt), this.GraphicsData);
 
         }
@@ -93,23 +121,28 @@ namespace BoSSS.Solution.Gnuplot {
 
 
         /// <summary>
-        /// 
+        /// Writes a minimal LaTeX main file, which includes the graphics, and (optionally) compiles it.
         /// </summary>
         /// <param name="MinimalExampleFilePath">
         /// Path and filename of the LaTeX-main file, e.g. `c:\temp\miniex.tex`.
         /// </param>
         /// <param name="GraphicsFile">
-        /// Name of the Cairolatex file, e.g. `figure.tex`. 
+        /// Name of the LaTeX file with the figure (written by <see cref="SaveTo(string)"/> into the same directory as the main file), e.g. `figure.tex`. 
         /// </param>
         /// <param name="PerformLatexCompilation">
-        /// If true, the `latex` or `pdflatex` compiler will be called.
+        /// If true, the `latex` or `pdflatex` compiler will be called; 
+        /// if the compilation fails, an exception is thrown.
         /// </param>
         public void WriteMinimalCompileableExample(string MinimalExampleFilePath, string GraphicsFile = null, bool PerformLatexCompilation = true) {
-            string outDir = Path.GetDirectoryName(MinimalExampleFilePath);
+            string outDir = Path.GetDirectoryName(Path.GetFullPath(MinimalExampleFilePath));
+            Directory.CreateDirectory(outDir);
             string fileName = Path.GetFileNameWithoutExtension(MinimalExampleFilePath);
-            GraphicsFile = Path.GetFileName(GraphicsFile);
+            if(GraphicsFile != null)
+                GraphicsFile = Path.GetFileName(GraphicsFile);
             if(GraphicsFile.IsEmptyOrWhite())
-                GraphicsFile = "cairolatex.tex";
+                GraphicsFile = "latexfigure.tex";
+            if(GraphicsFile.Equals(Path.GetFileName(MinimalExampleFilePath), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Name of the main file and of the graphics file must differ.");
 
             // save graphic
             //////////////////////////////////
@@ -119,9 +152,8 @@ namespace BoSSS.Solution.Gnuplot {
             //////////////////////////////////
             using(var stw = new StreamWriter(MinimalExampleFilePath)) {
 
-
                 stw.WriteLine(@"\documentclass{article}");
-                //stw.WriteLine(@"\documentclass[preview]{standalone}");
+                stw.WriteLine(@"\usepackage[T1]{fontenc}");
 
                 if(!this.PdfLatex)
                     stw.WriteLine(@"\usepackage[dvips]{graphicx}");
@@ -133,7 +165,7 @@ namespace BoSSS.Solution.Gnuplot {
                 }
                 stw.WriteLine(@"\usepackage{amsmath}");
                 stw.WriteLine(@"\usepackage{amssymb}");
-                //stw.WriteLine(@"\usepackage{cmbright}");
+                stw.WriteLine(@"\usepackage{color}");
 
                 stw.WriteLine(@"\begin{document}");
                 stw.WriteLine(@"\pagenumbering{gobble}"); // surpress page number
@@ -146,146 +178,70 @@ namespace BoSSS.Solution.Gnuplot {
                 stw.WriteLine(@"\LaTeX figure caption goes here.");
                 stw.WriteLine(@"}");
                 stw.WriteLine(@"\end{figure}");
-
-
                 stw.WriteLine(@"\end{document}");
-
 
                 stw.Flush();
             }
 
             if(PerformLatexCompilation) {
                 string LatexExe = this.PdfLatex ? "pdflatex" : "latex", DvipsExe = "dvips";
-                if(Path.DirectorySeparatorChar == '\\') {
-                    LatexExe += ".exe";
-                }
-
 
                 // compile LaTeX
                 //////////////////////
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.WorkingDirectory = outDir;
-                    psi.Arguments = fileName + ".tex";
-                    psi.FileName = LatexExe;
-
-
-                    var p = new Process();
-                    p.StartInfo = psi;
-                    p.Start();
-                    p.WaitForExit();
-
-                    if(p.ExitCode != 0) {
-                        Console.WriteLine("Unable to compile, exiting.");
-                        Console.WriteLine("'" + LatexExe + "' exited with: " + p.ExitCode);
-                        return;
-                    }
-                }
+                RunTool(outDir, LatexExe, "-interaction=nonstopmode -halt-on-error " + fileName + ".tex", fileName + ".compile.log");
 
                 // use dvips
                 ////////////////////////
                 if(!this.PdfLatex) {
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.WorkingDirectory = outDir;
-                    psi.Arguments = fileName + ".dvi";
-                    psi.FileName = DvipsExe;
-
-
-                    var p = new Process();
-                    p.StartInfo = psi;
-                    p.Start();
-                    p.WaitForExit();
-
-                    if(p.ExitCode != 0) {
-                        Console.WriteLine("Unable to compile, exiting.");
-                        Console.WriteLine("'" + DvipsExe + "' exited with: " + p.ExitCode);
-                        return;
-                    }
+                    RunTool(outDir, DvipsExe, fileName + ".dvi", fileName + ".dvips.log");
                 }
             }
         }
 
-        /*
         /// <summary>
-        /// Compiles the Latex document (to pdf or eps, depending on <see cref="CairolatexContainer.PdfLatex"/>),
-        /// and converts the output to a png image, which can be previewed in BoSSSpad.
+        /// Runs an external tool; throws an exception if it fails.
+        /// The output of the tool is written to <paramref name="logFile"/> in <paramref name="workDir"/>.
         /// </summary>
-        public Image Preview(bool trimPage = true, int dpi = 200) {
-            if(dpi < 10 || dpi > 10000)
-                throw new ArgumentOutOfRangeException();
+        static void RunTool(string workDir, string exe, string args, string logFile) {
+            if(Path.DirectorySeparatorChar == '\\' && !exe.EndsWith(".exe"))
+                exe += ".exe";
 
-            // get a temporary directory
-            // =========================
-            DirectoryInfo WorkingDirectory;
-            {
-                var rnd = new Random();
-                bool Exists = false;
-                do {
-                    var tempPath = Path.GetTempPath();
-                    var tempDir = rnd.Next().ToString();
-                    WorkingDirectory = new DirectoryInfo(Path.Combine(tempPath, tempDir));
-                    Exists = WorkingDirectory.Exists;
-                    if(!Exists) {
-                        WorkingDirectory.Create();
-                    }
-                } while(Exists == true);
+            var psi = new ProcessStartInfo();
+            psi.WorkingDirectory = workDir;
+            psi.Arguments = args;
+            psi.FileName = exe;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.RedirectStandardInput = true;
+            psi.UseShellExecute = false;
+
+            var output = new StringBuilder();
+            int exitCode;
+            using(var p = new Process()) {
+                p.StartInfo = psi;
+                p.OutputDataReceived += (sender, e) => { if(e.Data != null) lock(output) output.AppendLine(e.Data); };
+                p.ErrorDataReceived += (sender, e) => { if(e.Data != null) lock(output) output.AppendLine(e.Data); };
+                try {
+                    p.Start();
+                } catch(Exception e) {
+                    throw new IOException($"Unable to start '{exe}' (is it installed and in the PATH?): {e.Message}", e);
+                }
+                p.StandardInput.Close(); // so that LaTeX can never wait for user input
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                p.WaitForExit();
+                exitCode = p.ExitCode;
             }
 
+            string log;
+            lock(output) log = output.ToString();
+            File.WriteAllText(Path.Combine(workDir, logFile), log);
 
-            // write data & compile
-            // ====================
-            string mainTexFile = Path.Combine(WorkingDirectory.FullName, "main.tex");
-            WriteMinimalCompileableExample(mainTexFile, PerformLatexCompilation: true);
-
-
-
-            // try to read an image
-            // ====================
-            if(this.PdfLatex) {
-                // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-                // Pdf Output: using 'imagemagick' for conversion to a png
-                // magick.exe -verbose -density 300  main.pdf -trim PNG:main.png
-                // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-
-                string mainPdfFile = Path.ChangeExtension(mainTexFile, ".pdf");
-                if(!File.Exists(mainPdfFile))
-                    throw new IOException("Unable to find PDF output.");
-
-                string mainPngFile = Path.ChangeExtension(mainTexFile, ".png");
-
-
-                string ImageMagikTool = "magick.exe";
-
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.WorkingDirectory = WorkingDirectory.FullName;
-                psi.Arguments = string.Format(" -verbose -density {3} {0} {2} PNG:{1}", Path.GetFileName(mainPdfFile), Path.GetFileName(mainPngFile), trimPage ? "-trim" : "", dpi);
-                psi.FileName = ImageMagikTool;
-
-                var p = new Process();
-                try {
-                    p.StartInfo = psi;
-                    p.Start();
-                    p.WaitForExit();
-
-                    if(p.ExitCode != 0 || !File.Exists(mainPngFile))
-                        throw new Exception("'" + ImageMagikTool + "' exited with: " + p.ExitCode + ",  directory is " + WorkingDirectory.FullName);
-                } catch(Exception e) {
-
-                    Console.Error.WriteLine("Unable to convert to png: " + e.Message + "  (" + e.GetType().Name + ")");
-                    return null;
-                }
-
-
-                byte[] IOMmem = File.ReadAllBytes(mainPngFile);
-                //File.Delete(mainPngFile);
-                return Image.FromStream(new MemoryStream(IOMmem));
-
-            } else {
-                throw new NotImplementedException("Todo: implement conversion using 'dvipng' tool.");
+            if(exitCode != 0) {
+                string tail = string.Join(System.Environment.NewLine, log.Split('\n').Reverse().Take(30).Reverse());
+                throw new IOException($"'{exe} {args}' exited with code {exitCode} (directory: {workDir}, log: {logFile}); last lines of output:{System.Environment.NewLine}{tail}");
             }
         }
-        */
+
     }
-
-
 }
