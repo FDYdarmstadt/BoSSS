@@ -295,7 +295,7 @@ namespace BoSSS.Solution.Gnuplot {
 
         /// <summary>
         /// Single plot window:
-        /// Converts <see cref="Plot2Ddata"/> into an alive Gnuplot object.
+        /// Converts <see cref="Plot2Ddata"/> into a Gnuplot object.
         /// </summary>
         public static Gnuplot ToGnuplot(this Plot2Ddata _2DData, GnuplotPageLayout layout = null) {
             if (layout != null)
@@ -309,7 +309,7 @@ namespace BoSSS.Solution.Gnuplot {
 
         /// <summary>
         /// Multiple plot windows:
-        /// Converts <see cref="Plot2Ddata"/> into an alive Gnuplot object.
+        /// Converts <see cref="Plot2Ddata"/> into a Gnuplot object.
         /// </summary>
         public static Gnuplot ToGnuplot(this Plot2Ddata[,] _2DData, GnuplotPageLayout layout = null) {
             if (layout != null)
@@ -340,7 +340,7 @@ namespace BoSSS.Solution.Gnuplot {
 
         /// <summary>
         /// Multiple plot windows:
-        /// Converts multiple <see cref="Plot2Ddata"/> into an alive Gnuplot object.
+        /// Converts multiple <see cref="Plot2Ddata"/> into a Gnuplot object.
         /// </summary>
         /// <param name="_2DData">a list of plots</param>
         /// <param name="layout">
@@ -412,7 +412,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// Writes a 2D multi-plot to Gnuplot and saves the 
         /// plot to a PNG file ('set terminal png').
         /// </summary>
-        static public void SaveToGIF(this Plot2Ddata[,] _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
+        static public void SaveToPNG(this Plot2Ddata[,] _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
             using (var gp = _2DData.ToGnuplot()) {
                 gp.SaveToPNG(OutfileName, xRes, yRes);
             }
@@ -426,7 +426,7 @@ namespace BoSSS.Solution.Gnuplot {
         /// <param name="xRes">Horizontal resolution in pixels.</param>
         /// <param name="yRes">Vertical resolution in pixels.</param>
         /// <param name="OutfileName">Path/filename for output PNG.</param>
-        static public void SaveToGIF(this Plot2Ddata _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
+        static public void SaveToPNG(this Plot2Ddata _2DData, string OutfileName, int xRes = 800, int yRes = 600) {
             using (var gp = _2DData.ToGnuplot()) {
                 gp.SaveToPNG(OutfileName, xRes, yRes);
             }

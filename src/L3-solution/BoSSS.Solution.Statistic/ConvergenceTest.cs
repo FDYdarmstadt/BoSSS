@@ -212,6 +212,7 @@ namespace BoSSS.Solution.Statistic {
                         string DateNtime = DateTime.Now.ToString("yyyyMMMdd_HHmmss");
                         plt.SaveToSVG($"Convergence-{DateNtime}.svg");
                         plt.SaveToTextFile($"Convergence-{DateNtime}.json");
+                        //  plt.PlotCairolatex().WriteMinimalCompileableExample(Path.Combine($"Convergence-{DateNtime}", "plot")
                     } catch (Exception e) {
                         Console.Error.WriteLine("during saving plots: " + e);
                     }

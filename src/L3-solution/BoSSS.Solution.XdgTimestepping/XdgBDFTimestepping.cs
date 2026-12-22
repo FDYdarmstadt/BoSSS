@@ -1806,7 +1806,7 @@ namespace BoSSS.Solution.XdgTimestepping {
                         //kv.Value.SavePgfplotsFile_WA(Path.Combine(OutputDir, kv.Key + ".tex");
                     }
 
-                    multi.SaveToGIF("waterfall." + DateTime.Now.ToString("yyyyMMMdd_HHmmss") + ".png", 600*4, 600);
+                    multi.SaveToPNG("waterfall." + DateTime.Now.ToString("yyyyMMMdd_HHmmss") + ".png", 600*4, 600);
 
                 }
 
